@@ -2,6 +2,9 @@
 // Edit the template in scripts/codegen/templates/platform.repl.jinja instead
 
 using "renode/platforms/stm32h72x.repl"
+
+timer2:
+    frequency: 192000000
 adis16500: Sensors.ADIS16500 @ spi1
     IRQ -> exti@7
 

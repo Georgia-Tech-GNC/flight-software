@@ -21,13 +21,13 @@ typedef enum {
 typedef struct {
     double reference_pressure;
     double reference_temperature;
-} lps25hbtr_data;
+} lps25hbtr_data_t;
 
 /**
  * @param lps25hbtr initialize the lps25hb device.
  * @return true of successful.
  */
-bool lps25hbtr_initialize(lps25hbtr_data* lps25hbtr);
+bool lps25hbtr_initialize(lps25hbtr_data_t* lps25hbtr);
 
 /**
  * Sets the reference level to the current altitude. 
@@ -35,7 +35,7 @@ bool lps25hbtr_initialize(lps25hbtr_data* lps25hbtr);
  * @note To minimize drift from changes in atmospheric pressure, this method should probably be called just before launch.
  * @param lps25hbtr an initialized instance of the lps25hb device.
  */
-void lps25hbtr_set_reference(lps25hbtr_data* lps25hbtr);
+void lps25hbtr_set_reference(lps25hbtr_data_t* lps25hbtr);
 
 /**
  * @return the measured temperature in Celsius.
@@ -54,7 +54,7 @@ double lps25hbtr_get_pressure();
  * @param lps25hbtr an initialized instance of the lps25hb device.
  * @return the altitude (in meters) relative to the reference altitude.
  */
-double lps25hbtr_get_altitude(const lps25hbtr_data* lps25hbtr);
+double lps25hbtr_get_altitude(const lps25hbtr_data_t* lps25hbtr);
 
 /**
  * Read a register from the lps25hb device.

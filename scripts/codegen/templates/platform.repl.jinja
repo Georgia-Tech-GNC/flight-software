@@ -3,6 +3,9 @@
 
 using "{{platform.base_renode_platform}}"
 
+{{ platform.user_timebase.renode_timer_id }}:
+    frequency: {{ platform.user_timebase.tim_clk_hz }}
+
 {%- set adis_bus = (platform.spi | selectattr('devices.adis16500', 'defined') | first) -%}
 {%- if adis_bus %}
 {%- set adis = adis_bus.devices.adis16500 %}

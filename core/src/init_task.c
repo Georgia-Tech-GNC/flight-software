@@ -6,8 +6,11 @@
 #include "globals.h"
 #include "cpt9091a.h"
 
+volatile bool rgb_led_enabled = false;
+
 static void init_failed(char* reason) {
     uint16_t reason_len = (uint16_t)strlen(reason);
+    if (rgb_led_enabled) { rgb_led_set(&rgb_led, 255, 0, 0); }
     while (true) {
         WITH_UART(debug,
             HAL_UART_Transmit(uart, (uint8_t*)"INITIALIZATION FAILED: ", 23, HAL_MAX_DELAY);
@@ -18,6 +21,14 @@ static void init_failed(char* reason) {
 }
 
 static void init(void) {
+    rgb_led.htim = &rgb_led_tim;
+    rgb_led.ch_r = rgb_led_red_tim_channel;
+    rgb_led.ch_g = rgb_led_green_tim_channel;
+    rgb_led.ch_b = rgb_led_blue_tim_channel;
+    rgb_led.inverted = true;
+    if (!rgb_led_init(&rgb_led)) { init_failed("RGB LED intialization failed"); }
+    else { rgb_led_enabled = true; }
+
     if (!servo_init(&servo_pitch,
         &servo_tim,
         servo_pitch_tim_channel,
@@ -42,6 +53,9 @@ static void init(void) {
     if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) { init_failed("Buzzer initialization failed.\r\n"); }
 
     if (!lps25hbtr_initialize(&lps25hbtr_data)) { init_failed("Barometer initialization failed.\r\n"); }
+
+    vTaskResume(master_task_handle);
+    vTaskDelete(NULL);
 }
 
 void init_task(void *_params) {

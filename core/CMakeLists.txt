@@ -2,6 +2,7 @@
 set(CORE_SOURCES
     src/init_task.c
     src/shared_main.c
+    src/master_task.c
 )
 
 # When adding new include's directories to core, make sure to add those files to this list 

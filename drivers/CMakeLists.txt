@@ -5,15 +5,17 @@ set(DRIVER_SOURCES
     lps25hbtr/lps25hbtr.c
     cpt9091a/cpt9091a.c
     mfc/mfc.c
+    lsm6dsv/lsm6dsv.c
 )
 
 # When adding new include's directories to core, make sure to add those files to this list 
 set(DRIVER_INCLUDES
-    servo/
-    rgb-led/
+    servo
+    rgb-led
     lps25hbtr
     cpt9091a
     mfc
+    lsm6dsv
 )
 
 target_sources(${CMAKE_PROJECT_NAME} PUBLIC ${DRIVER_SOURCES})

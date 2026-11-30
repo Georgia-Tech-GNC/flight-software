@@ -7,6 +7,7 @@
 #include "servo.h"
 #include "lps25hbtr.h"
 #include "rgb_led.h"
+#include "lsm6dsv.h"
 
 //****************************** TASK HANDLES AND METHODS ******************************//
 extern TaskHandle_t init_task_handle;
@@ -20,6 +21,7 @@ extern servo_t servo_pitch;
 extern servo_t servo_yaw;
 
 extern lps25hbtr_data_t lps25hbtr_data;
+extern lsm6dsv_t lsm6dsv;
 
 extern rgb_led_t rgb_led;
 

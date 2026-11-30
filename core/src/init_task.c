@@ -8,6 +8,8 @@
 
 volatile bool rgb_led_enabled = false;
 
+lsm6dsv_config_t lsm6dsv_config = LSM6DSV_DEFAULT_CONFIG;
+
 static void init_failed(char* reason) {
     uint16_t reason_len = (uint16_t)strlen(reason);
     if (rgb_led_enabled) { rgb_led_set(&rgb_led, 255, 0, 0); }
@@ -53,6 +55,8 @@ static void init(void) {
     if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) { init_failed("Buzzer initialization failed.\r\n"); }
 
     if (!lps25hbtr_initialize(&lps25hbtr_data)) { init_failed("Barometer initialization failed.\r\n"); }
+
+    if (!lsm6dsv_init(&lsm6dsv, &lsm6dsv_config)) { init_failed("LSM6 initialization failed.\r\n"); }
 
     vTaskResume(master_task_handle);
     vTaskDelete(NULL);

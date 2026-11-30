@@ -39,6 +39,9 @@
 
 
 
+
+
+
 void port_init(void);
 
 UART_HandleTypeDef *bus_uart_lock(uint32_t device_id);
@@ -89,6 +92,8 @@ uint32_t bus_i2c_get_locked(I2C_HandleTypeDef *hi2c);
 #define UNLOCK_I2C(device) \
     bus_i2c_unlock(BUS_I2C_DEVICE_##device)
 
+
+
 // HAL peripheral handles
 
 extern UART_HandleTypeDef huart3;
@@ -102,6 +107,8 @@ extern SPI_HandleTypeDef hspi1;
 
 
 extern I2C_HandleTypeDef hi2c1;
+
+
 
 #define adis16500_spi_cs_port GPIOD
 #define adis16500_spi_cs_pin GPIO_PIN_14

@@ -7,4 +7,8 @@
 extern TaskHandle_t example_task_handle;
 extern TaskHandle_t init_task_handle; 
 
+#ifdef CONSOLE
+extern TaskHandle_t console_task_handle;
+#endif
+
 #endif

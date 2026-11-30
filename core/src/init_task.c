@@ -5,6 +5,16 @@
 #include "task.h"
 #include "servo.h"
 
+#include <string.h>
+
+#include "w25q.h"        // W25Q_AVAILABLE
+#include "w25q_lfs.h"
+
+#if W25Q_AVAILABLE && !defined(CONSOLE)
+lfs_t lfs;
+static struct lfs_config lfs_cfg;
+#endif
+
 static bool init(void);
 
 servo_t servo_pitch;
@@ -23,7 +33,11 @@ void init_task(void *_params) {
             HAL_UART_Transmit(uart, (uint8_t *) "Done initializing.\r\n", 20, HAL_MAX_DELAY);
         );
 
+#ifdef CONSOLE
+        vTaskResume(console_task_handle);
+#else
         vTaskResume(example_task_handle);
+#endif
     } else {
         WITH_UART(debug,
             HAL_UART_Transmit(uart, (uint8_t *) "Failed to initialize.\r\n", 23, HAL_MAX_DELAY);
@@ -67,6 +81,15 @@ bool init(void) {
     if (!rgb_led_init(&rgb_led)) {
         return false;
     }
+
+#if W25Q_AVAILABLE && !defined(CONSOLE)
+    int err = w25q_lfs_init(&lfs_cfg);
+    if (err == 0) err = lfs_mount(&lfs, &lfs_cfg);
+    WITH_UART(debug,
+        const char *msg = (err == 0) ? "flash: mounted\r\n" : "flash: mount failed\r\n";
+        HAL_UART_Transmit(uart, (const uint8_t *)msg, (uint16_t)strlen(msg), HAL_MAX_DELAY);
+    );
+#endif
 
     return true;
 }

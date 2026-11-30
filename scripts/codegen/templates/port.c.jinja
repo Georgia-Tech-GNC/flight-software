@@ -33,6 +33,12 @@ static xSemaphoreHandle {{ bus.hal_i2c_id }}_mutex = NULL;
 static uint32_t {{ bus.hal_i2c_id }}_owner = BUS_DEVICE_NONE;
 {% endfor %}
 
+{% for bus in platform.ospi %}
+static StaticSemaphore_t {{ bus.hal_ospi_id }}_mutex_buffer;
+static xSemaphoreHandle {{ bus.hal_ospi_id }}_mutex = NULL;
+static uint32_t {{ bus.hal_ospi_id }}_owner = BUS_DEVICE_NONE;
+{% endfor %}
+
 {% set uart_count = namespace(value=0) %}
 {% for bus in platform.uart %}
 {% for name, device in bus.devices.items() %}
@@ -109,6 +115,32 @@ static BusDevice_t i2c_devices[] =
 
 #define I2C_DEVICE_COUNT \
     (sizeof(i2c_devices) / sizeof(i2c_devices[0]))
+{% endif %}
+
+{% set ospi_count = namespace(value=0) %}
+{% for bus in platform.ospi %}
+{% for name, device in bus.devices.items() %}
+{% set ospi_count.value = ospi_count.value + 1 %}
+{% endfor %}
+{% endfor %}
+
+{% if ospi_count.value > 0 %}
+static BusDevice_t ospi_devices[] =
+{
+{% for bus in platform.ospi %}
+{% for name, device in bus.devices.items() %}
+    {
+        .device_id = BUS_OSPI_DEVICE_{{ name }},
+        .mutex = &{{ bus.hal_ospi_id }}_mutex,
+        .owner = &{{ bus.hal_ospi_id }}_owner,
+        .hal_handle = &{{ bus.hal_ospi_id }}
+    },
+{% endfor %}
+{% endfor %}
+};
+
+#define OSPI_DEVICE_COUNT \
+    (sizeof(ospi_devices) / sizeof(ospi_devices[0]))
 {% endif %}
 
 static void *bus_lock_internal(
@@ -190,6 +222,12 @@ void port_init(void)
         xSemaphoreCreateMutexStatic(&{{ bus.hal_i2c_id }}_mutex_buffer);
     configASSERT({{ bus.hal_i2c_id }}_mutex != NULL);
 {% endfor %}
+
+{% for bus in platform.ospi %}
+    {{ bus.hal_ospi_id }}_mutex =
+        xSemaphoreCreateMutexStatic(&{{ bus.hal_ospi_id }}_mutex_buffer);
+    configASSERT({{ bus.hal_ospi_id }}_mutex != NULL);
+{% endfor %}
 }
 
 UART_HandleTypeDef *bus_uart_lock(uint32_t device_id) {
@@ -266,6 +304,22 @@ bool bus_i2c_unlock(uint32_t device_id) {
 {% endif %}
 }
 
+{% if ospi_count.value > 0 %}
+OSPI_HandleTypeDef *bus_ospi_lock(uint32_t device_id) {
+    return (OSPI_HandleTypeDef *)bus_lock_internal(
+        ospi_devices,
+        OSPI_DEVICE_COUNT,
+        device_id);
+}
+
+bool bus_ospi_unlock(uint32_t device_id) {
+    return bus_unlock_internal(
+        ospi_devices,
+        OSPI_DEVICE_COUNT,
+        device_id);
+}
+{% endif %}
+
 static uint32_t bus_get_locked_internal(
     BusDevice_t *devices,
     uint32_t count,
@@ -299,3 +353,11 @@ uint32_t bus_i2c_get_locked(I2C_HandleTypeDef *i2c)
     return bus_get_locked_internal(
         i2c_devices, I2C_DEVICE_COUNT, i2c);
 }
+{% if ospi_count.value > 0 %}
+
+uint32_t bus_ospi_get_locked(OSPI_HandleTypeDef *ospi)
+{
+    return bus_get_locked_internal(
+        ospi_devices, OSPI_DEVICE_COUNT, ospi);
+}
+{% endif %}

@@ -49,6 +49,8 @@ static uint32_t hi2c1_owner = BUS_DEVICE_NONE;
 
 
 
+
+
 static BusDevice_t uart_devices[] =
 {
 
@@ -137,6 +139,11 @@ static BusDevice_t i2c_devices[] =
     (sizeof(i2c_devices) / sizeof(i2c_devices[0]))
 
 
+
+
+
+
+
 static void *bus_lock_internal(
     BusDevice_t *devices,
     uint32_t count,
@@ -220,6 +227,8 @@ void port_init(void)
         xSemaphoreCreateMutexStatic(&hi2c1_mutex_buffer);
     configASSERT(hi2c1_mutex != NULL);
 
+
+
 }
 
 UART_HandleTypeDef *bus_uart_lock(uint32_t device_id) {
@@ -277,6 +286,8 @@ bool bus_i2c_unlock(uint32_t device_id) {
         device_id);
 
 }
+
+
 
 static uint32_t bus_get_locked_internal(
     BusDevice_t *devices,

@@ -12,9 +12,9 @@ void get_interpolated_gains(const float current_cum_velocity, gains_t* out) {
         return;
     }
 
-    int lower_idx = 0; 
-    for (; lower_idx < TOTAL_GAINS && gain_schedule[lower_idx].cum_velocity <= current_cum_velocity; lower_idx++);
-    int upper_idx = lower_idx + 1;
+    int upper_idx = 1; 
+    for (; upper_idx < TOTAL_GAINS && gain_schedule[upper_idx].cum_velocity <= current_cum_velocity; upper_idx++);
+    int lower_idx = upper_idx - 1;
     float lambda = (current_cum_velocity - gain_schedule[lower_idx].cum_velocity) / 
         (gain_schedule[upper_idx].cum_velocity - gain_schedule[lower_idx].cum_velocity);
     

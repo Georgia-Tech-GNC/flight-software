@@ -2,11 +2,7 @@
 #define CONTROLS_H
 
 #include <stdint.h>
-
-#define RAD2DEG(x) ((x) * (180.0f / PI))
-
-typedef float quaternion_t[4];
-typedef float vector3_t[3];
+#include "math_helpers.h"
 
 void get_control(
     const quaternion_t attitude, const vector3_t omega, 

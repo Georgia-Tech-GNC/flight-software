@@ -1,8 +1,13 @@
 # When adding new source files to core, make sure to add those files to this list
 set(CORE_SOURCES
+    src/controller.c
+    src/gains.c
     src/init_task.c
-    src/shared_main.c
+    src/lookup_table.c
     src/master_task.c
+    src/math_helpers.c
+    src/shared_main.c
+    src/state_estimation.c
 )
 
 # When adding new include's directories to core, make sure to add those files to this list 

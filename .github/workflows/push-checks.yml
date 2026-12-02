@@ -22,11 +22,11 @@ jobs:
     - name: Run pre-commit hooks
       uses: pre-commit/action@v3.0.1
 
-    - name: Build and check (ncl-h723-dev)
-      run: nix develop --command .github/scripts/build_and_check.sh ncl-h723-dev
-
     - name: Build and check (fc-h725-dev)
       run: nix develop --command .github/scripts/build_and_check.sh fc-h725-dev
+
+    - name: Build and check (ncl-h723-dev)
+      run: nix develop --command .github/scripts/build_and_check.sh ncl-h723-dev
 
     - name: Upload Renode test results
       if: always()

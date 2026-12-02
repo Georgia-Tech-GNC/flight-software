@@ -5,22 +5,7 @@
 #include "task.h"
 #include "servo.h"
 
-#include <string.h>
-
-#include "w25q.h"
-#include "w25q_lfs.h"
-
-
-#ifndef CONSOLE
-#include "logger_task.h"
-#endif
-
-/* With the console, the console task mounts the flash itself (lfs_app.c owns
- * the filesystem), so init() leaves it alone. */
-#if W25Q_AVAILABLE && !defined(CONSOLE)
-lfs_t lfs;
-static struct lfs_config lfs_cfg;
-#endif
+#include "lfs_app.h"
 
 static bool init(void);
 
@@ -40,16 +25,17 @@ void init_task(void *_params) {
             HAL_UART_Transmit(uart, (uint8_t *) "Done initializing.\r\n", 20, HAL_MAX_DELAY);
         );
 
-#ifdef CONSOLE
-        vTaskResume(console_task_handle);   // the console owns the debug UART: example_task stays suspended
-#else
         vTaskResume(example_task_handle);
-#endif
     } else {
         WITH_UART(debug,
             HAL_UART_Transmit(uart, (uint8_t *) "Failed to initialize.\r\n", 23, HAL_MAX_DELAY);
         );
     }
+
+    // mount and pre-erase flash
+    lfs_start();
+    vTaskResume(logger_task_handle);
+    vTaskResume(console_task_handle);
 
     vTaskDelete(NULL);
 }
@@ -88,19 +74,5 @@ bool init(void) {
     if (!rgb_led_init(&rgb_led)) {
         return false;
     }
-    // A flash problem doesn't fail init: the rocket still flies, just without a log
-    int err = w25q_lfs_init(&lfs_cfg);
-    if (err == 0) err = lfs_mount(&lfs, &lfs_cfg);
-    // Pre-erase the free blocks now (on the pad), so logging almost never waits for an erase.
-    // Reads all the free space: a few seconds.
-    if (err == 0) err = w25q_lfs_prepare(&lfs, 1, NULL);
-    WITH_UART(debug,
-        const char *msg = (err == 0) ? "flash: mounted and pre-erased\r\n" : "flash: mount failed, no logging\r\n";
-        HAL_UART_Transmit(uart, (const uint8_t *)msg, (uint16_t)strlen(msg), HAL_MAX_DELAY);
-    );
-    if (err == 0) {
-        logger_start(&lfs);
-    }
-
     return true;
 }

@@ -61,6 +61,7 @@ static const struct {
   { "lfsprep",   cmd_lfsprep,   "pre-erase: erase every free block that isn't blank" },
   { "post",      cmd_post,      "self-test: flash id, read modes, littlefs, file" },
   { "fhelp",     cmd_fhelp,     "this list" },
+  { "exit",      cmd_exit,      "close the console and go back to logging" },
 };
 #define NUM_COMMANDS (sizeof commands / sizeof commands[0])
 

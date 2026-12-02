@@ -11,9 +11,6 @@
 #include <string.h>
 
 #include "console.h"
-#include "console_task.h"
-#include "init_task.h"
-#include "logger_task.h"
 #include "port.h"
 #include "usb_msc.h"
 #include "w25q_lfs.h"
@@ -104,13 +101,6 @@ void lfs_start(void)
   } else {
     lfs_report("lfs mount", err);
   }
-}
-
-void flash_start(void)
-{
-  lfs_start();       // mount and pre-erase
-  logger_start();    // writes whenever littlefs is mounted
-  console_start();   // sleeps until something is typed
 }
 
 void lfs_prepare_cmd(void)

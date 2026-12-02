@@ -23,8 +23,8 @@
 #include "task.h"
 
 #include "console.h"
+#include "console_task.h"
 #include "lfs_app.h"
-#include "logger_task.h"
 #include "port.h"
 #include "usb_msc.h"
 
@@ -39,7 +39,6 @@ void cmd_usbon(void)
   if (usb_msc_ready())   { uart_print("already in usb mode\r\n"); return; }
   if (w25q_size() == 0u) { uart_print("flash not initialized\r\n"); return; }
 
-  logger_pause();        // the logger closes log.bin before the filesystem goes away
   if (lfs_mounted) {
     lfs_unmount(&lfs);   // board lets go of the filesystem first
     lfs_mounted = 0;
@@ -47,10 +46,9 @@ void cmd_usbon(void)
   if (usb_msc_set_ready(1) != 0) {   // takes the OCTOSPI mutex: from now on the USB interrupt uses the flash
     uart_print("could not take the flash bus, mounting littlefs again\r\n");
     lfs_start();
-    logger_resume();
     return;
   }
-  uart_print("usb mode: the drive is on the laptop now (read-only).\r\n"
+  uart_print("usb mode: the drive is on the laptop now.\r\n"
              "Use fusb.py --ls / --read there, then type usboff.\r\n");
 }
 
@@ -65,7 +63,6 @@ void cmd_usboff(void)
   }
   uart_print("usb mode off, mounting littlefs again\r\n");
   lfs_start();           // mount + pre-erase: the laptop may have left dirty free blocks
-  logger_resume();
 }
 
 /***************************************/
@@ -353,7 +350,8 @@ void cmd_ls(void)
   uart_print(msg);
 }
 
-static void format_now(void)
+// "format": erases the filesystem (all files) and starts a new empty one
+void cmd_format(void)
 {
   if (lfs_mounted) {
     lfs_unmount(&lfs);
@@ -373,13 +371,6 @@ static void format_now(void)
   }
 }
 
-// "format": erases the filesystem (all files) and starts a new empty one
-void cmd_format(void)
-{
-  logger_pause();
-  format_now();
-  logger_resume();   // reopens log.bin once mounted
-}
 
 // "mount": mounts the filesystem already on the chip. Never formats: if there is
 // no filesystem it says so and leaves the chip alone ("format" makes a new one).
@@ -395,7 +386,6 @@ void cmd_mount(void)
   err = lfs_mount(&lfs, &lfs_cfg);
   lfs_mounted = (err == 0);
   if (lfs_mounted) {
-    logger_resume();
     uart_print("mounted (run lfsprep before logging)\r\n");
   } else if (err == LFS_ERR_CORRUPT) {
     uart_print("no filesystem on the chip (format makes one)\r\n");
@@ -410,7 +400,6 @@ void cmd_unmount(void)
 {
   if (!lfs_mounted)     { uart_print("not mounted\r\n"); return; }
 
-  logger_pause();        // stays paused until "mount"
   const int err = lfs_unmount(&lfs);
   lfs_mounted = 0;
   if (err != 0) { lfs_report("unmount", err); return; }
@@ -638,9 +627,7 @@ static void rm_now(const char *file)
   char msg[96];
   if (!lfs_mounted) { uart_print("lfs not mounted\r\n"); return; }
 
-  logger_pause();        // log.bin may be the file being removed
   const int err = lfs_remove(&lfs, file);
-  logger_resume();
   if (err == LFS_ERR_NOTEMPTY) { uart_print("folder is not empty, rm its files first\r\n"); return; }
   if (err != 0) { lfs_report("rm", err); return; }
 
@@ -1054,4 +1041,10 @@ void cmd_logbin(const char *freq_arg, const char *time_arg)
 void cmd_fhelp(void)
 {
   console_print_help();
+}
+
+// "exit": closes the console and goes back to logging
+void cmd_exit(void)
+{
+  console_exit();
 }

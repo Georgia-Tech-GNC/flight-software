@@ -150,4 +150,7 @@ void cmd_logbin(const char *freq_arg, const char *time_arg);
 /** @brief "fhelp": lists every command with what it does. */
 void cmd_fhelp(void);
 
+/** @brief "exit": closes the console and resumes the logger. */
+void cmd_exit(void);
+
 #endif /* CMD_H */

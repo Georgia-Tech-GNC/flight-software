@@ -10,10 +10,4 @@ extern rgb_led_t rgb_led;
 
 void init_task(void *_params);
 
-/**
- * @brief  Starts the flash: mounts littlefs, then starts the logger and the
- *         UART console tasks. Call once by init_task.
- */
-void flash_start(void);
-
 #endif

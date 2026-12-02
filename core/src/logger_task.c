@@ -27,7 +27,7 @@ static SemaphoreHandle_t write_mutex;
 
 /* File */
 static lfs_file_t             file;
-static uint8_t                file_buf[W25Q_LFS_CACHE_SIZE];   // littlefs has no malloc
+static uint8_t                file_buf[W25Q_LFS_CACHE_SIZE]; // littlefs has no malloc
 static struct lfs_file_config file_cfg = { .buffer = file_buf };
 static uint8_t                chunk[CHUNK_SIZE];
 

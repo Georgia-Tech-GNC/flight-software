@@ -42,6 +42,11 @@
 
 
 
+#define BUS_OSPI_DEVICE_w25q 0U
+
+
+
+
 void port_init(void);
 
 UART_HandleTypeDef *bus_uart_lock(uint32_t device_id);
@@ -93,6 +98,23 @@ uint32_t bus_i2c_get_locked(I2C_HandleTypeDef *hi2c);
     bus_i2c_unlock(BUS_I2C_DEVICE_##device)
 
 
+// OCTOSPI exists only on targets with an "ospi:" section (OSPI_HandleTypeDef needs HAL_OSPI_MODULE_ENABLED)
+OSPI_HandleTypeDef *bus_ospi_lock(uint32_t device_id);
+bool bus_ospi_unlock(uint32_t device_id);
+uint32_t bus_ospi_get_locked(OSPI_HandleTypeDef *hospi);
+
+#define WITH_OSPI(device, ...) do { \
+    OSPI_HandleTypeDef *ospi = bus_ospi_lock(BUS_OSPI_DEVICE_##device); \
+    __VA_ARGS__; \
+    bus_ospi_unlock(BUS_OSPI_DEVICE_##device); \
+} while (0)
+
+#define LOCK_OSPI(device) \
+    OSPI_HandleTypeDef *ospi = bus_ospi_lock(BUS_OSPI_DEVICE_##device)
+
+#define UNLOCK_OSPI(device) \
+    bus_ospi_unlock(BUS_OSPI_DEVICE_##device)
+
 
 // HAL peripheral handles
 
@@ -109,6 +131,8 @@ extern SPI_HandleTypeDef hspi1;
 extern I2C_HandleTypeDef hi2c1;
 
 
+
+extern OSPI_HandleTypeDef hospi1;
 
 #define adis16500_spi_cs_port GPIOD
 #define adis16500_spi_cs_pin GPIO_PIN_14

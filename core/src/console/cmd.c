@@ -109,7 +109,7 @@ void cmd_ftest(void)
     { "dual out", w25q_read_dual_out },
     { "dual io",  w25q_read_dual_io },
     { "quad out", w25q_read_quad_out },
-    { "quad io",     w25q_read_quad_io },
+    { "quad io",  w25q_read_quad_io },
   };
 
   err = w25q_erase_sector(addr);

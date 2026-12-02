@@ -7,6 +7,7 @@ cmake --build --preset $1 --target renode-test
 
 cppcheck \
         --project=build/$1/compile_commands.json \
+        --check-level=exhaustive \
         --enable=all \
         --suppress=missingIncludeSystem \
         --suppress=missingInclude \

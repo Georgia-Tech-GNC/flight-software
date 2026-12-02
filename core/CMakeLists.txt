@@ -23,6 +23,9 @@ if(CONSOLE)
     list(APPEND CORE_INCLUDES include/console/)
     target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE CONSOLE)
     message(STATUS "console: ON")
+else()
+    # Flight logger: writes records to the W25Q. Off with the console, which owns the flash then.
+    list(APPEND CORE_SOURCES src/logger_task.c)
 endif()
 
 target_sources(${CMAKE_PROJECT_NAME} PUBLIC ${CORE_SOURCES})

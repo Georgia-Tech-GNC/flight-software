@@ -42,7 +42,7 @@ void uart_write(const void *data, size_t len)
 /***** Command tables *****/
 /*****************************/
 
-// Commands without arguments: the whole line is the name
+// Commands without arguments
 static const struct {
   const char *name;
   void (*run)(void);
@@ -66,8 +66,7 @@ static const struct {
 };
 #define NUM_COMMANDS (sizeof commands / sizeof commands[0])
 
-// Commands with arguments: "name arg rest". arg is the first word after the
-// name, rest is everything after that (may contain spaces, or be empty).
+// Commands with arguments
 static const struct {
   const char *name;
   void (*run)(const char *arg, const char *rest);

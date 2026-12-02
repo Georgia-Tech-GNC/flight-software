@@ -35,6 +35,12 @@
 /***************************/
 
 // "usbon": the board lets go of littlefs, the laptop gets the flash over USB
+// # board: usbon
+// sudo ./lfs --block_size=4096 /dev/sdb mnt
+// cp myfile.bin mnt/
+// sudo umount mnt
+// sync
+// # board: usboff
 void cmd_usbon(void)
 {
   if (usb_msc_ready())   { uart_print("already in usb mode\r\n"); return; }

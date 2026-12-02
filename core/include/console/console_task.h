@@ -1,13 +1,12 @@
 /**
  * @file    console_task.h
- * @brief   UART console for bench testing the W25Q flash driver on the target.
+ * @brief   UART console for testing the W25Q flash on the target.
  *
- * Built only with the CMake option CONSOLE (cmake --preset fc-h725-dev
- * -DCONSOLE=ON). The task mounts littlefs, runs the power-on self-test,
- * then reads commands typed on the debug UART ("fhelp" lists them).
- *
- * The console owns the debug UART input. While it runs, example_task stays
- * suspended so its "Hello, world!" lines don't mix with the console output.
+ * Always running, at the lowest task priority. It sleeps until a character
+ * arrives on the debug UART: the UART receive interrupt (enabled in CubeMX,
+ * NVIC "UART7 global interrupt") calls console_uart_rx_isr(), which wakes the
+ * task. At start it runs the power-on self-test, then runs one typed line at a
+ * time ("fhelp" lists the commands).
  */
 
 #ifndef CONSOLE_TASK_H
@@ -17,11 +16,15 @@
  *  big buffers static, so 8 KB covers littlefs, the HAL and the printing. */
 #define CONSOLE_STACK_SIZE 2048
 
+/** @brief Creates the console task. Called by flash_start() after mounting. */
+void console_start(void);
+
 /**
- * @brief  FreeRTOS task: mounts the flash, runs post_run(), then runs one typed
- *         line at a time with console_run().
- * @param  _params  Unused.
+ * @brief  Receive interrupt handler for the debug UART: moves the received
+ *         characters into the console's stream buffer and wakes the task.
+ * @note   Call from the UART's IRQ handler (stm32h7xx_it.c, USER CODE section),
+ *         before HAL_UART_IRQHandler().
  */
-void console_task(void *_params);
+void console_uart_rx_isr(void);
 
 #endif /* CONSOLE_TASK_H */

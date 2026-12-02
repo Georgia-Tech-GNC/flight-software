@@ -1,18 +1,19 @@
 /**
  * @file    lfs_app.c
- * @brief   The mounted littlefs that every console command uses. See lfs_app.h.
+ * @brief   The mounted littlefs that the logger and the console share. See lfs_app.h.
  */
 
 #include "lfs_app.h"
 
 #include "w25q.h"
 
-#if W25Q_AVAILABLE
-
 #include <stdio.h>
 #include <string.h>
 
 #include "console.h"
+#include "console_task.h"
+#include "init_task.h"
+#include "logger_task.h"
 #include "port.h"
 #include "usb_msc.h"
 #include "w25q_lfs.h"
@@ -103,6 +104,13 @@ void lfs_start(void)
   } else {
     lfs_report("lfs mount", err);
   }
+}
+
+void flash_start(void)
+{
+  lfs_start();       // mount and pre-erase
+  logger_start();    // writes whenever littlefs is mounted
+  console_start();   // sleeps until something is typed
 }
 
 void lfs_prepare_cmd(void)
@@ -277,13 +285,13 @@ int post_run(void)
   char msg[80];
 
   if (usb_msc_ready()) {
-    uart_print("POST: skipped, the laptop owns the flash (usboff first)\r\n");
+    uart_print("FLASH POST: skipped, the laptop owns the flash (usboff first)\r\n");
     return -1;
   }
 
   post_failed = 0;
   const uint32_t t0 = HAL_GetTick();
-  uart_print("POST\r\n");
+  uart_print("FLASH POST\r\n");
 
   // each check needs the ones before it to pass
   const int id_ok   = (post_jedec_id() == POST_PASS);
@@ -311,5 +319,3 @@ int post_run(void)
   uart_print(msg);
   return (int)post_failed;
 }
-
-#endif // W25Q_AVAILABLE

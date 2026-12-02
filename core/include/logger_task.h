@@ -44,7 +44,7 @@ bool logger_write(const void *data, size_t len);
 
 /**
  * @brief  Closes the log file and stops writing until logger_resume().
- * @note   Waits (up to 1 s) until the file is closed. Call before unmounting,
+ * @note   Waits until the file is closed (about 100 ms). Call before unmounting,
  *         formatting or handing the flash to USB.
  */
 void logger_pause(void);

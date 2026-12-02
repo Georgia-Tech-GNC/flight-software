@@ -15,10 +15,8 @@
 
 #include "w25q.h"
 
-#if W25Q_AVAILABLE
-
 #include "cmd.h"
-#include "port.h"
+#include "port.h"       // WITH_UART: the debug UART, shared through a bus lock
 
 /*****************************/
 /***** Output *****/
@@ -42,7 +40,7 @@ void uart_write(const void *data, size_t len)
 /***** Command tables *****/
 /*****************************/
 
-// Commands without arguments
+// Commands without arguments: the whole line is the name
 static const struct {
   const char *name;
   void (*run)(void);
@@ -66,7 +64,8 @@ static const struct {
 };
 #define NUM_COMMANDS (sizeof commands / sizeof commands[0])
 
-// Commands with arguments
+// Commands with arguments: "name arg rest". arg is the first word after the
+// name, rest is everything after that (may contain spaces, or be empty).
 static const struct {
   const char *name;
   void (*run)(const char *arg, const char *rest);
@@ -186,5 +185,3 @@ void console_run(const char *line)
   }
   uart_print("unknown command (type fhelp)\r\n");
 }
-
-#endif /* W25Q_AVAILABLE */

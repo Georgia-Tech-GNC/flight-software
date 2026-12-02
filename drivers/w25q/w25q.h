@@ -62,17 +62,79 @@
 
 #include "port.h"   // main.h (HAL), BUS_OSPI_DEVICE_w25q and WITH_OSPI from platform.yaml
 
+/****************************************/
+/***** Status registers *****/
+/****************************************/
+
 /**
- * 1 when this target has the flash: OCTOSPI enabled in CubeMX and a w25q
- * device on an "ospi:" bus in platform.yaml. On other targets (e.g.
- * Nucleo-h723zg) the driver compiles to nothing; code that uses it should
- * check W25Q_AVAILABLE too.
+ * @brief Flash Chip Status Register 1
+ * 
+ * @note  Mapped to W25Q Flash Chip Status Registers
+ *        - Holds 1 8-bit register accessible as a bit-field for individual status bits
+ *        - These are only for decoding a value that was JUST read from the chip.
  */
-#if defined(HAL_OSPI_MODULE_ENABLED) && defined(BUS_OSPI_DEVICE_w25q)
-#define W25Q_AVAILABLE 1
-#else
-#define W25Q_AVAILABLE 0
-#endif
+typedef union {
+    struct {
+        /* BUSY Bit: Erase/Write In Progress - Read Only 
+        set to a 1 state when the device is executing a Page Program, Erase or Write operation
+        cleared to a 0 state when the device is ready for a new command
+        During this time the device will ignore further instructions except for the Read Status Register and Erase/Program Suspend instruction
+        */
+        uint8_t BUSY : 1;
+        /* WEL Bit: Write Enable Latch - Read Only
+        set to 1 after executing a Write Enable Instruction
+        cleared to 0 when the device is write disabled
+        */
+        uint8_t WEL : 1;
+        /* Block Protect Bits: Provide partial or total write protection */
+        uint8_t BP : 3;
+        /* Top/Bottom Block Protect Bit: BP bits protect from top or bottom of the array */
+        uint8_t TB : 1;
+        /* Sector/Block Protect Bit: Selects the protection granularity */
+        uint8_t SEC: 1;
+        /* Status Register Protect Bits: control the method of write protection*/
+        uint8_t SRP0 : 1;
+    } bits;
+    uint8_t value;
+} w25q_sr1_t;
+_Static_assert(sizeof(w25q_sr1_t) == 1, "SR1 must be one byte");
+/**
+ * @brief Flash Chip Status Register 2
+ * 
+ * @note  Mapped to W25Q Flash Chip Status Registers
+ *        - Holds 1 8-bit register accessible as a bit-field for individual status bits
+ *        - These are only for decoding a value that was JUST read from the chip.
+ */
+typedef union {
+    struct {
+        uint8_t SRP1 : 1;
+        /* Quad Enable Bit: Enables Quad I/O - Writable
+        When set to 0 - /WP pin and /HOLD are enabled
+        When set to 1 - Quad IO2 and IO3 pins are enabled, and /WP and /HOLD functions are disabled
+        SHOULD NEVER be set to 1 if the /WP or /HOLD pins are tied directly to the power supply or ground during standard SPI or Dual SPI operation
+        */
+        uint8_t QE : 1;
+        /* Reserved */
+        uint8_t RES0 : 1;
+        /* Security Register Lock Bits: provide the write protect control and status to the Security Registers*/
+        uint8_t LB : 3;
+        /* Complement Protect Bit: Protects the array from program and erase operations */
+        uint8_t CMP : 1;
+        /* Erase/Program Suspend Status Bit: Indicates if an erase or program operation is suspended 
+        set to 1 after executing a Erase/Program Suspend instruction (75h)
+        cleared to 0 by Erase/Program Resume (7Ah) instruction as well as a power-down, power-up cycle
+        */
+        uint8_t SUS : 1;
+    } bits;
+    uint8_t value;
+} w25q_sr2_t;
+_Static_assert(sizeof(w25q_sr2_t) == 1, "SR2 must be one byte");
+
+/* Datasheet maximums (W25Q128JV: page 3 ms, sector 400 ms, SR 15 ms, chip 200 s) with margin */
+#define TIMEOUT_PAGE_PROGRAM_MS 5U
+#define TIMEOUT_SECTOR_ERASE_MS 500U
+#define TIMEOUT_WRITE_SR_MS     30U
+#define TIMEOUT_CHIP_ERASE_MS   250000U
 
 /** JEDEC ID that w25q_init() accepts: manufacturer, memory type, capacity. */
 #define W25Q_MANUFACTURER_JEDEC_ID 0xEFU   /**< Winbond */

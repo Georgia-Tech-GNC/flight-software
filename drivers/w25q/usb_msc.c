@@ -21,9 +21,7 @@
 
 #include "w25q.h"
 
-#if W25Q_AVAILABLE
-
-static volatile uint8_t usb_active;     // 1 = the laptop owns the flash
+static volatile uint8_t usb_active;
 static uint8_t sector_buf[W25Q_SECTOR_SIZE];
 
 int usb_msc_ready(void)
@@ -36,7 +34,6 @@ uint32_t usb_msc_block_count(void)
   return w25q_size() / USB_MSC_BLOCK_SIZE;
 }
 
-/** [blk_addr, blk_addr + blk_len) is inside the chip */
 static int in_range(uint32_t blk_addr, uint16_t blk_len)
 {
   const uint32_t n = usb_msc_block_count();
@@ -51,7 +48,7 @@ int usb_msc_read(uint8_t *buf, uint32_t blk_addr, uint16_t blk_len)
   return w25q_read_held(blk_addr * USB_MSC_BLOCK_SIZE, buf, (size_t)blk_len * USB_MSC_BLOCK_SIZE) == W25Q_OK ? 0 : -1;
 }
 
-/** Programs [addr, addr + len) page by page, skips pages that are all 0xFF */
+/** Programs page by page, skips pages that are all 0xFF */
 static int program(uint32_t addr, const uint8_t *src, uint32_t len)
 {
   while (len > 0u) {
@@ -158,5 +155,3 @@ int usb_msc_set_ready(int on)
   }
   return 0;
 }
-
-#endif /* W25Q_AVAILABLE */

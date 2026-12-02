@@ -20,8 +20,6 @@
 
 #include "w25q.h"
 
-#if W25Q_AVAILABLE
-
 #include "FreeRTOS.h"
 #include "semphr.h"
 #include "task.h"
@@ -115,6 +113,8 @@ static int bd_sync(const struct lfs_config *c) {
 /***** littlefs lock *****/
 /*****************************/
 
+/* Recursive, so a caller that holds it (w25q_lfs_prepare, lfs_app_open) can
+ * still call littlefs, which takes it again through cfg->lock. */
 static StaticSemaphore_t s_lfs_mutex_buf;
 static SemaphoreHandle_t s_lfs_mutex;
 
@@ -134,6 +134,7 @@ void w25q_lfs_unlock(void) {
     (void)xSemaphoreGiveRecursive(s_lfs_mutex);
 }
 
+/* LFS_THREADSAFE callbacks: littlefs calls these around every lfs_* function */
 static int cfg_lock(const struct lfs_config *c) {
     (void)c;
     return w25q_lfs_lock();
@@ -275,5 +276,3 @@ int w25q_lfs_prepare(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
     }
     return err;
 }
-
-#endif /* W25Q_AVAILABLE */

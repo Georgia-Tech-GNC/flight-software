@@ -3,64 +3,88 @@
  * @brief   The console task reads lines typed on the debug UART and runs
  *          them as commands (console.c). See console_task.h.
  *
- * Input is polled: the task checks the UART receive register once per tick
- * (1 ms) and sleeps in between, so no UART interrupt has to be set up in
- * CubeMX. At 115200 baud a character takes 87 us, so typed input never
- * overruns. Pasting a long line can drop characters, because the UART FIFO is
- * disabled in CubeMX and only one character fits between two checks.
+ * Input is interrupt driven: the UART receive interrupt calls
+ * console_uart_rx_isr(), which puts each character into a stream buffer. The
+ * task blocks on that buffer, so it doesn't run at all until something is typed.
  */
 
 #include "console_task.h"
 
-#include "w25q.h"
-
-#include "FreeRTOS.h"
-#include "task.h"
-
-#include "port.h"
-
-#if W25Q_AVAILABLE
-
 #include <stdbool.h>
 #include <string.h>
 
+#include "FreeRTOS.h"
+#include "stream_buffer.h"
+#include "task.h"
+
 #include "console.h"
 #include "lfs_app.h"
+#include "port.h"
 
-#define LINE_MAX 160u       // longest line: "write <file> <text>" with 127 characters of text
+#define LINE_MAX     160u   // longest line: "write <file> <text>" with 127 characters of text
+#define RX_BUF_SIZE  256u   // typed or pasted characters waiting for the task
+#define PRIORITY     (tskIDLE_PRIORITY + 1u)   // lowest of the real tasks: never delays flight code
 
-/** @return The next received character, or -1 if none is waiting. */
-static int uart_getc(void)
+static StaticTask_t tcb;
+static StackType_t  stack[CONSOLE_STACK_SIZE];
+
+/* Single writer (the interrupt), single reader (the task): no lock needed */
+static StaticStreamBuffer_t rx_sb_struct;
+static uint8_t              rx_sb_storage[RX_BUF_SIZE + 1u];   // one extra byte (FreeRTOS rule)
+static StreamBufferHandle_t rx_sb;
+
+static UART_HandleTypeDef *volatile rx_uart;   // the debug UART, set once the interrupt is on
+
+void console_uart_rx_isr(void)
 {
-  int c = -1;
-  WITH_UART(debug,
-    // a framing, noise or overrun error blocks reception until it is cleared
-    __HAL_UART_CLEAR_FLAG(uart, UART_CLEAR_OREF | UART_CLEAR_NEF | UART_CLEAR_FEF);
-    if (__HAL_UART_GET_FLAG(uart, UART_FLAG_RXNE)) {
-      c = (int)(uart->Instance->RDR & 0xFFu);
-    }
-  );
-  return c;
+  UART_HandleTypeDef *const huart = rx_uart;
+  if (huart == NULL) {
+    return;
+  }
+  BaseType_t woken = pdFALSE;
+
+  // a framing, noise or overrun error blocks reception until it is cleared
+  __HAL_UART_CLEAR_FLAG(huart, UART_CLEAR_OREF | UART_CLEAR_NEF | UART_CLEAR_FEF | UART_CLEAR_PEF);
+  while (__HAL_UART_GET_FLAG(huart, UART_FLAG_RXNE)) {
+    const uint8_t c = (uint8_t)(huart->Instance->RDR & 0xFFu);   // reading clears RXNE
+    (void)xStreamBufferSendFromISR(rx_sb, &c, 1, &woken);        // full: the character is dropped
+  }
+  portYIELD_FROM_ISR(woken);   // run the console now if it outranks the interrupted task
 }
 
-void console_task(void *_params)
+/** Turns on the receive interrupt. Called again every second: HAL_UART_Transmit
+ *  turns it off if it ever sees an overrun. */
+static void rx_interrupt_on(void)
+{
+  WITH_UART(debug,
+    rx_uart = uart;
+    __HAL_UART_ENABLE_IT(uart, UART_IT_RXNE);
+  );
+}
+
+/** @return The next typed character. Sleeps until there is one. */
+static char uart_getc(void)
+{
+  uint8_t c;
+  while (xStreamBufferReceive(rx_sb, &c, 1, pdMS_TO_TICKS(1000)) == 0u) {
+    rx_interrupt_on();   // nothing typed for a second: make sure the interrupt is still on
+  }
+  return (char)c;
+}
+
+static void console_task(void *_params)
 {
   UNUSED(_params);
   static char line[LINE_MAX];
   size_t len = 0;
   bool last_was_cr = false;
 
-  uart_print("\r\nconsole: mounting the W25Q...\r\n");
-  lfs_start();
+  rx_interrupt_on();
   (void)post_run();
-  uart_print("type fhelp for the commands\r\n> ");
+  uart_print("console: type fhelp for the commands\r\n> ");
 
   for (;;) {
-    const int c = uart_getc();
-    if (c < 0) {
-      vTaskDelay(1); // nothing typed
-      continue;
-    }
+    const char c = uart_getc();
 
     if (c == '\r' || c == '\n') {
       if (c == '\n' && last_was_cr) {   // line already ran
@@ -92,16 +116,9 @@ void console_task(void *_params)
   }
 }
 
-#else /* no flash on this target */
-
-void console_task(void *_params)
+void console_start(void)
 {
-  UNUSED(_params);
-  static const char msg[] = "console: no W25Q on this target\r\n";
-  WITH_UART(debug,
-    HAL_UART_Transmit(uart, (const uint8_t *)msg, (uint16_t)(sizeof msg - 1u), HAL_MAX_DELAY);
-  );
-  vTaskDelete(NULL);
+  rx_sb = xStreamBufferCreateStatic(RX_BUF_SIZE, 1, rx_sb_storage, &rx_sb_struct);
+  (void)xTaskCreateStatic(console_task, "Console", CONSOLE_STACK_SIZE, NULL,
+                          PRIORITY, stack, &tcb);
 }
-
-#endif /* W25Q_AVAILABLE */

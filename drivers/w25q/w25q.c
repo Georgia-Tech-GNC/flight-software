@@ -17,13 +17,11 @@
  * so nothing locks twice. The *_held functions use the handle taken by
  * w25q_hold() instead (USB drive, see w25q.h).
  *
- * Compiled only on targets whose platform.yaml lists a w25q device on an
- * "ospi:" bus and whose CubeMX config enables OCTOSPI (W25Q_AVAILABLE, see w25q.h).
+ * Built only for the fc board (drivers/CMakeLists.txt): it needs a w25q
+ * device on an "ospi:" bus in platform.yaml and OCTOSPI enabled in CubeMX.
  */
 
 #include "w25q.h"
-
-#if W25Q_AVAILABLE
 
 #include <stdbool.h>
 
@@ -75,80 +73,6 @@
 #define W25Q_CMD_CHIP_ERASE        0xC7U
 
 
-/****************************************/
-/***** Status registers *****/
-/****************************************/
-
-/**
- * @brief Flash Chip Status Register 1
- * 
- * @note  Mapped to W25Q Flash Chip Status Registers
- *        - Holds 1 8-bit register accessible as a bit-field for individual status bits
- *        - These are only for decoding a value that was JUST read from the chip.
- */
-typedef union {
-    struct {
-        /* BUSY Bit: Erase/Write In Progress - Read Only 
-        set to a 1 state when the device is executing a Page Program, Erase or Write operation
-        cleared to a 0 state when the device is ready for a new command
-        During this time the device will ignore further instructions except for the Read Status Register and Erase/Program Suspend instruction
-        */
-        uint8_t BUSY : 1;
-        /* WEL Bit: Write Enable Latch - Read Only
-        set to 1 after executing a Write Enable Instruction
-        cleared to 0 when the device is write disabled
-        */
-        uint8_t WEL : 1;
-        /* Block Protect Bits: Provide partial or total write protection */
-        uint8_t BP : 3;
-        /* Top/Bottom Block Protect Bit: BP bits protect from top or bottom of the array */
-        uint8_t TB : 1;
-        /* Sector/Block Protect Bit: Selects the protection granularity */
-        uint8_t SEC: 1;
-        /* Status Register Protect Bits: control the method of write protection*/
-        uint8_t SRP0 : 1;
-    } bits;
-    uint8_t value;
-} w25q_sr1_t;
-_Static_assert(sizeof(w25q_sr1_t) == 1, "SR1 must be one byte");
-/**
- * @brief Flash Chip Status Register 1
- * 
- * @note  Mapped to W25Q Flash Chip Status Registers
- *        - Holds 1 8-bit register accessible as a bit-field for individual status bits
- *        - These are only for decoding a value that was JUST read from the chip.
- */
-typedef union {
-    struct {
-        uint8_t SRP1 : 1;
-        /* Quad Enable Bit: Enables Quad I/O - Writable
-        When set to 0 - /WP pin and /HOLD are enabled
-        When set to 1 - Quad IO2 and IO3 pins are enabled, and /WP and /HOLD functions are disabled
-        SHOULD NEVER be set to 1 if the /WP or /HOLD pins are tied directly to the power supply or ground during standard SPI or Dual SPI operation
-        */
-        uint8_t QE : 1;
-        /* Reserved */
-        uint8_t RES0 : 1;
-        /* Security Register Lock Bits: provide the write protect control and status to the Security Registers*/
-        uint8_t LB : 3;
-        /* Complement Protect Bit: Protects the array from program and erase operations */
-        uint8_t CMP : 1;
-        /* Erase/Program Suspend Status Bit: Indicates if an erase or program operation is suspended 
-        set to 1 after executing a Erase/Program Suspend instruction (75h)
-        cleared to 0 by Erase/Program Resume (7Ah) instruction as well as a power-down, power-up cycle
-        */
-        uint8_t SUS : 1;
-    } bits;
-    uint8_t value;
-} w25q_sr2_t;
-_Static_assert(sizeof(w25q_sr2_t) == 1, "SR2 must be one byte");
-
-/* Datasheet maximums (W25Q128JV: page 3 ms, sector 400 ms, SR 15 ms, chip 200 s) with margin */
-#define TIMEOUT_PAGE_PROGRAM_MS 5U
-#define TIMEOUT_SECTOR_ERASE_MS 500U
-#define TIMEOUT_WRITE_SR_MS     30U
-#define TIMEOUT_CHIP_ERASE_MS   250000U
-
 /*******************************/
 /***** Device state *****/
 /*******************************/
@@ -173,14 +97,14 @@ static bool is_ready(void) {
 /**
  * Checks that the caller may take the OCTOSPI mutex: a task, with the
  * scheduler running, while the bus is not held for the USB drive.
- * An interrupt can't block on a mutex, so it gets W25Q_ERR_CONTEXT instead.
+ * An interrupt can't block on the mutex.
  */
 static w25q_err_t lock_check(void) {
     if (xPortIsInsideInterrupt() || xTaskGetSchedulerState() != taskSCHEDULER_RUNNING) {
         return W25Q_ERR_CONTEXT;
     }
     if (s_dev.held != NULL) {
-        return W25Q_ERR_BUSY;   // w25q_hold() gave the chip to USB: don't wait for usboff
+        return W25Q_ERR_BUSY;
     }
     return W25Q_OK;
 }
@@ -385,7 +309,7 @@ static w25q_err_t init_locked(OSPI_HandleTypeDef *ospi) {
     return W25Q_OK;
 }
 
-/** [addr, addr + len) is a valid read range */
+/** addr range is a valid read range */
 static w25q_err_t check_read(uint32_t addr, const uint8_t *buf, size_t len) {
     if (!is_ready()) {
         return W25Q_ERR_NOT_INIT;
@@ -396,7 +320,7 @@ static w25q_err_t check_read(uint32_t addr, const uint8_t *buf, size_t len) {
     return W25Q_OK;
 }
 
-/** [addr, addr + len) is a valid page program range */
+/** addr range is a valid page program range */
 static w25q_err_t check_program(uint32_t addr, const uint8_t *buf, size_t len) {
     if (!is_ready()) {
         return W25Q_ERR_NOT_INIT;
@@ -422,7 +346,6 @@ static w25q_err_t check_erase_sector(uint32_t addr) {
     return W25Q_OK;
 }
 
-/** WEL, program (instr on data_lines), wait: all three under the caller's lock */
 static w25q_err_t program_locked(OSPI_HandleTypeDef *ospi, uint8_t instr, uint8_t data_lines,
                                  uint32_t addr, const uint8_t *buf, size_t len) {
     w25q_err_t err = write_enable(ospi);
@@ -444,7 +367,6 @@ static w25q_err_t program_locked(OSPI_HandleTypeDef *ospi, uint8_t instr, uint8_
     return wait_ready(ospi, TIMEOUT_PAGE_PROGRAM_MS, false);   // typ 0.4 ms: just poll
 }
 
-/** WEL, erase command, wait: all three under the caller's lock */
 static w25q_err_t erase_locked(OSPI_HandleTypeDef *ospi, const w25q_cmd_t *c,
                                uint32_t timeout_ms, bool yield) {
     w25q_err_t err = write_enable(ospi);
@@ -460,7 +382,7 @@ static w25q_err_t erase_locked(OSPI_HandleTypeDef *ospi, const w25q_cmd_t *c,
     return wait_ready(ospi, timeout_ms, yield);
 }
 
-/** Locks the bus for one read command (checks first) */
+/** Locks the bus for one read command */
 static w25q_err_t read_cmd(const w25q_cmd_t *c, uint8_t *buf, size_t len) {
     w25q_err_t err = check_read(c->addr, buf, len);
     if (err == W25Q_OK) {
@@ -474,7 +396,7 @@ static w25q_err_t read_cmd(const w25q_cmd_t *c, uint8_t *buf, size_t len) {
     return err;
 }
 
-/** Locks the bus for one page program (checks first) */
+/** Locks the bus for one page program */
 static w25q_err_t program_cmd(uint8_t instr, uint8_t data_lines,
                               uint32_t addr, const uint8_t *buf, size_t len) {
     w25q_err_t err = check_program(addr, buf, len);
@@ -591,9 +513,9 @@ w25q_err_t w25q_release(void) {
         return W25Q_ERR_PARAM;
     }
     if (s_dev.holder != xTaskGetCurrentTaskHandle()) {
-        return W25Q_ERR_CONTEXT;   // only the task that called w25q_hold() can give the mutex back
+        return W25Q_ERR_CONTEXT;
     }
-    s_dev.held   = NULL;   // cleared first: the *_held functions stop before the mutex is given back
+    s_dev.held   = NULL;
     s_dev.holder = NULL;
     return bus_ospi_unlock(BUS_OSPI_DEVICE_w25q) ? W25Q_OK : W25Q_ERR_BUS;
 }
@@ -608,7 +530,7 @@ w25q_err_t w25q_read_held(uint32_t addr, uint8_t *buf, size_t len) {
         return err;
     }
     const w25q_cmd_t c = {
-        .instr      = W25Q_CMD_FAST_READ_DUAL_OUT,   // same mode as w25q_read()
+        .instr      = W25Q_CMD_FAST_READ_DUAL_OUT,
         .addr_lines = 1,
         .addr       = addr,
         .dummy      = 8,
@@ -730,5 +652,3 @@ w25q_err_t w25q_read_mfr_dev_id(uint8_t lines, uint8_t id[2]) {
     }
     return err;
 }
-
-#endif /* W25Q_AVAILABLE */

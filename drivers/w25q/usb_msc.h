@@ -27,7 +27,7 @@
 
 #include <stdint.h>
 
-#include "w25q.h"   // W25Q_AVAILABLE
+#include "w25q.h"   // W25Q_SECTOR_SIZE
 
 /** Sector size the laptop sees, in bytes. */
 #define USB_MSC_BLOCK_SIZE 512u

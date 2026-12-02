@@ -26,12 +26,12 @@
 #endif
 
 /**
- * Set to 1 to pre-erase the free blocks in lfs_start() (the "lfsprep" command).
- * Off by default because it reads the whole free space, which takes from
- * seconds to over a minute depending on the OCTOSPI clock.
+ * 1: pre-erase the free blocks in lfs_start() (the "lfsprep" command), so the
+ * logger almost never waits for an erase. It reads the whole free space: a few
+ * seconds at the 48 MHz OCTOSPI clock. Set to 0 to boot faster.
  */
 #ifndef W25Q_PREPARE_AT_BOOT
-#define W25Q_PREPARE_AT_BOOT 0
+#define W25Q_PREPARE_AT_BOOT 1
 #endif
 
 /**

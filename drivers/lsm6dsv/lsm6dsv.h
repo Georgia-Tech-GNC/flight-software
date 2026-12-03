@@ -87,8 +87,10 @@ typedef struct {
 typedef struct {
     float gyro_rads[LSM6DSV_MAX_RAW_SAMPLES][3];
     float accel_mps2[LSM6DSV_MAX_RAW_SAMPLES][3];
+    float timestamp[LSM6DSV_MAX_RAW_SAMPLES];
     uint16_t gyro_count;
     uint16_t accel_count;
+    uint16_t timestamp_count;
     bool dropped;
     bool overrun;
 } lsm6dsv_raw_samples_t;

@@ -47,6 +47,7 @@
 #define FIFO_TAG_SHIFT 3U
 #define FIFO_TAG_GYRO_NC 0x01U
 #define FIFO_TAG_ACCEL_NC 0x02U
+#define FIFO_TAG_TIMESTAMP 0x04U
 #define FIFO_CTRL3_BDR_GY_SHIFT 4U
 #define ODR_7_5_HZ 7.5f
 #define FIFO_WORD_BYTES 7U
@@ -78,6 +79,8 @@
 #define TIMESTAMP_BASE_HZ 46080.0f
 #define FREQ_FINE_STEP 0.0013f
 
+#define DEC_TS_BATCH_1 (1U << 6)
+
 static void delay_ms(uint32_t ms) {
     if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
         vTaskDelay(pdMS_TO_TICKS(ms));
@@ -88,6 +91,10 @@ static void delay_ms(uint32_t ms) {
 
 static int16_t le_i16(const uint8_t *bytes) {
     return (int16_t) (uint16_t) ((uint16_t) bytes[0] | (uint16_t) ((uint16_t) bytes[1] << 8U));
+}
+
+static uint32_t le_u32(const uint8_t *bytes) {
+    return (((uint32_t) bytes[0]) << 0) | (((uint32_t) bytes[1]) << 8) | (((uint32_t) bytes[2]) << 16) | (((uint32_t) bytes[3]) << 24); 
 }
 
 /*bus access*/
@@ -184,7 +191,7 @@ static bool start_raw_batching(const lsm6dsv_t *dev) {
     const lsm6dsv_config_t *config = &dev->config;
     uint8_t bdr =
         (uint8_t) (((unsigned int) config->gyro_odr << FIFO_CTRL3_BDR_GY_SHIFT) | (unsigned int) config->accel_odr);
-    return lsm6dsv_write_reg(dev, REG_FIFO_CTRL3, bdr) && lsm6dsv_write_reg(dev, REG_FIFO_CTRL4, FIFO_MODE_CONTINUOUS);
+    return lsm6dsv_write_reg(dev, REG_FIFO_CTRL3, bdr) && lsm6dsv_write_reg(dev, REG_FIFO_CTRL4, FIFO_MODE_CONTINUOUS | DEC_TS_BATCH_1);
 }
 
 static float sample_period_s(const lsm6dsv_t *dev, lsm6dsv_odr_t odr) {
@@ -277,6 +284,15 @@ static void store_raw_sample(float samples[][3], uint16_t *count, const uint8_t 
     *count = (uint16_t) (*count + 1U);
 }
 
+static void store_raw_sample_single(float sample[], uint16_t *count, const uint8_t *data, float scale, bool *dropped) {
+    if (*count >= LSM6DSV_MAX_RAW_SAMPLES) {
+        *dropped = true;
+        return;
+    }
+    sample[*count] = (float) le_u32(data) * scale;
+    *count = (uint16_t) (*count + 1U);
+}
+
 static void decode_fifo_word(const lsm6dsv_t *dev, const uint8_t word[FIFO_WORD_BYTES], lsm6dsv_raw_samples_t *raw) {
     const uint8_t *data = &word[1];
 
@@ -286,6 +302,9 @@ static void decode_fifo_word(const lsm6dsv_t *dev, const uint8_t word[FIFO_WORD_
         break;
     case FIFO_TAG_ACCEL_NC:
         store_raw_sample(raw->accel_mps2, &raw->accel_count, data, dev->accel_mps2_per_lsb, &raw->dropped);
+        break;
+    case FIFO_TAG_TIMESTAMP:
+        store_raw_sample_single(raw->timestamp, &raw->timestamp_count, data, dev->timestamp_s_per_tick, &raw->dropped);
         break;
     default:
         break;
@@ -324,6 +343,7 @@ bool lsm6dsv_read_fifo(const lsm6dsv_t *dev, lsm6dsv_raw_samples_t *raw) {
 
     raw->gyro_count = 0;
     raw->accel_count = 0;
+    raw->timestamp_count = 0;
     raw->dropped = false;
     raw->overrun = false;
 

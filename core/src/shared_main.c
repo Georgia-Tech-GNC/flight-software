@@ -4,6 +4,8 @@
 
 #include "port.h"
 #include "shared_main.h"
+#include "logger_task.h"
+#include "console_task.h"
 #include "FreeRTOS.h"
 #include "isr.h"
 #include "task.h"
@@ -17,6 +19,12 @@
 StaticTask_t init_task_buffer;
 StackType_t init_task_stack[STACK_SIZE];
 TaskHandle_t init_task_handle;
+StaticTask_t logger_task_buffer;
+StackType_t logger_task_stack[LOGGER_STACK_SIZE];
+TaskHandle_t logger_task_handle;
+StaticTask_t console_task_buffer;
+StackType_t console_task_stack[CONSOLE_STACK_SIZE];
+TaskHandle_t console_task_handle;
 
 StaticTask_t master_task_buffer;
 StackType_t master_task_stack[STACK_SIZE];
@@ -40,9 +48,11 @@ rgb_led_t rgb_led;
  * The main methods of all targets are expected to call this method once they are fully initialized
  */
 [[noreturn]] void shared_main(void) {
-
     init_task_handle = xTaskCreateStatic(init_task, "init", STACK_SIZE, NULL, 10, init_task_stack, &init_task_buffer);
     master_task_handle = xTaskCreateStatic(master_task, "main", STACK_SIZE, NULL, 5, master_task_stack, &master_task_buffer);
+    logger_task_handle = xTaskCreateStatic(logger_task, "Logger", LOGGER_STACK_SIZE, NULL, tskIDLE_PRIORITY + 2, logger_task_stack, &logger_task_buffer);
+    console_task_handle = xTaskCreateStatic(console_task, "Console", CONSOLE_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, console_task_stack, &console_task_buffer);
+    logger_init();
     
 #ifdef SERVO_ZEROING_MODE
     servo_zero_task_handle = xTaskCreateStatic(servo_zero_task, "zero", STACK_SIZE, NULL, 9, servo_zero_task_stack, &servo_zero_task_buffer);
@@ -56,6 +66,8 @@ rgb_led_t rgb_led;
 #endif
     ) {
         vTaskSuspend(master_task_handle);
+        vTaskSuspend(logger_task_handle);
+        vTaskSuspend(console_task_handle);
 #ifdef SERVO_ZEROING_MODE
         vTaskSuspend(servo_zero_task_handle);
 #endif

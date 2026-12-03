@@ -10,3 +10,6 @@
 [submodule "lib/nanoprintf"]
 	path = lib/nanoprintf
 	url = https://github.com/charlesnicholson/nanoprintf.git
+[submodule "lib/littlefs"]
+	path = lib/littlefs
+	url = https://github.com/littlefs-project/littlefs.git

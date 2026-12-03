@@ -7,6 +7,9 @@ set(DRIVER_SOURCES
     mfc/mfc.c
     lsm6dsv/lsm6dsv.c
     user_time/user_time.c
+    w25q/w25q.c
+    w25q/w25q_lfs.c
+    w25q/usb_msc.c
 )
 
 # When adding new include's directories to core, make sure to add those files to this list 
@@ -18,6 +21,7 @@ set(DRIVER_INCLUDES
     mfc
     lsm6dsv
     user_time
+    w25q
 )
 
 target_sources(${CMAKE_PROJECT_NAME} PUBLIC ${DRIVER_SOURCES})

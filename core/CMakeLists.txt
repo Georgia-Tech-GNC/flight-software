@@ -9,11 +9,17 @@ set(CORE_SOURCES
     src/servo_zero.c
     src/shared_main.c
     src/state_estimation.c
+    src/logger_task.c
+    src/console/console_task.c
+    src/console/console.c
+    src/console/cmd.c
+    src/console/lfs_app.c
 )
 
 # When adding new include's directories to core, make sure to add those files to this list 
 set(CORE_INCLUDES
     include/
+    include/console/
 )
 
 target_sources(${CMAKE_PROJECT_NAME} PUBLIC ${CORE_SOURCES})

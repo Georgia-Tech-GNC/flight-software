@@ -29,6 +29,10 @@ i2c:
         i2c_address: 0x6A
       lps25hbtr:
         i2c_address: 0x5C
+ospi:
+  - hal_ospi_id: hospi1
+    devices:
+      w25q: {}
 servo_config:
   min_pulse_width_us: 800
   max_pulse_width_us: 2190

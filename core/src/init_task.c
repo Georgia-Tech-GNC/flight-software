@@ -8,6 +8,7 @@
 #include "mfc.h"
 #include "user_time.h"
 
+#include "lfs_app.h"
 
 volatile bool rgb_led_enabled = false;
 
@@ -42,7 +43,7 @@ static void init(void) {
         SERVO_MIN_PULSE_WIDTH_US,
         SERVO_MAX_PULSE_WIDTH_US,
         false
-    ) || !servo_enable(&servo_pitch)) { init_failed("Pitch servo initialization failed.\r\n"); }
+    ) || !servo_enable(&servo_pitch)) { init_failed("Pitch servo initialization failed.\r\n"); }    
 
     if (!servo_init(&servo_yaw,
         &servo_tim,
@@ -64,8 +65,10 @@ static void init(void) {
     vTaskResume(servo_zero_task_handle);
 #else
     vTaskResume(master_task_handle);
+    lfs_start();
+    vTaskResume(logger_task_handle);
+    vTaskResume(console_task_handle);
 #endif
-    vTaskDelete(NULL);
 }
 
 void init_task(void *_params) {

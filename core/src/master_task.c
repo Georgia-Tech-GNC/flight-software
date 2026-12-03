@@ -7,12 +7,17 @@
 #include "cpt9091a.h"
 #include "state_estimation.h"
 #include "mfc.h"
+#include "user_time.h"
 
 const TickType_t MASTER_FREQUENCY = pdMS_TO_TICKS(3);
 
-typedef enum FSMState {
+typedef enum FSMState : uint8_t {
     GROUND, ARMED, FAST_ASCENT, CONTROLLED, UNCONTROLLED, PYRO, LANDED, EMERGENCY_STOP
 } fsm_state_t;
+
+typedef enum LogType : uint8_t {
+    FSM_LOG_DATA = 1
+} log_type_t;
 
 static fsm_state_t fsm_state;
 static TickType_t launch_time, pyro_time;
@@ -78,6 +83,19 @@ static void step_fsm() {
     }
 }
 
+static void log_fsm_data(float yaw_cmd, float pitch_cmd) {
+    uint64_t ts = get_us_time();
+    static const size_t packet_size = 3 + 2*sizeof(float) + sizeof(uint64_t);
+    uint8_t data[packet_size];
+    data[0] = FSM_LOG_DATA;
+    data[1] = fsm_state;
+    data[2] = (uint8_t)(mfc_pyro1_status() | ((uint8_t)mfc_pyro2_status() << 1));
+    memcpy(&data[3], &yaw_cmd, sizeof(float));
+    memcpy(&data[7], &pitch_cmd, sizeof(float));
+    memcpy(&data[11], &ts, sizeof(uint64_t));
+    logger_write(data, packet_size);
+}
+
 void master_task(void *_params) {
     UNUSED(_params);
     rgb_led_set(&rgb_led, 0, 255, 0);
@@ -90,18 +108,21 @@ void master_task(void *_params) {
         lsm6dsv_read_fifo(&lsm6dsv, &samples);
         for (int i = 0; i < samples.accel_count; i++) {
             // TODO: timesteps
-            process_imu_packet(&state_estimate, &altitude_filter, samples.accel_mps2[i], samples.gyro_rads[i], 0);
+            // process_imu_packet(&state_estimate, &altitude_filter, samples.accel_mps2[i], samples.gyro_rads[i], 0);
         }
-        process_barometer_packet(&state_estimate, &altitude_filter, (float)lps25hbtr_get_altitude(&lps25hbtr_data));
+        // process_barometer_packet(&state_estimate, &altitude_filter, (float)lps25hbtr_get_altitude(&lps25hbtr_data));
 
         // TODO: read telemetry data to decide when to leave armed state
-        
+
         step_fsm();
 
-        // TODO: run controller + logging
+        // TODO: run controller
         servo_set_pos(&servo_pitch, 0.0f);
         servo_set_pos(&servo_yaw, 0.0f);
-
+        if (fsm_state != EMERGENCY_STOP) {
+            log_fsm_data(0.0f, 0.0f);
+        }
+        
         vTaskDelayUntil(&next_loop_time, MASTER_FREQUENCY);
     }
 }

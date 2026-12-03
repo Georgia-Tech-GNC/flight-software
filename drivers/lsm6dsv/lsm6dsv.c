@@ -292,6 +292,33 @@ static void decode_fifo_word(const lsm6dsv_t *dev, const uint8_t word[FIFO_WORD_
     }
 }
 
+bool lsm6dsv_read_fifo_bulk(const lsm6dsv_t *dev, lsm6dsv_raw_samples_t *raw) {
+    uint8_t status[2] = {0};
+
+    raw->gyro_count = 0;
+    raw->accel_count = 0;
+    raw->dropped = false;
+    raw->overrun = false;
+
+    if (!lsm6dsv_read_regs(dev, REG_FIFO_STATUS1, status, sizeof(status))) {
+        return false;
+    }
+    uint16_t count = (uint16_t) ((uint16_t) status[0] | (uint16_t) ((status[1] & FIFO_STATUS2_DIFF_FIFO_8) << 8U));
+    raw->overrun = (status[1] & (FIFO_STATUS2_OVR_IA | FIFO_STATUS2_OVR_LATCHED)) != 0U;
+
+    if (count > FIFO_MAX_WORDS) {
+        count = FIFO_MAX_WORDS;
+    }
+
+    uint8_t word[FIFO_WORD_BYTES * count];
+    memset(word, 0, FIFO_WORD_BYTES * count);
+    if (!lsm6dsv_read_regs(dev, REG_FIFO_DATA_OUT_TAG, word, FIFO_WORD_BYTES * count)) { return false; }
+    for (uint16_t i = 0; i < count; i++) {
+        decode_fifo_word(dev, &word[FIFO_WORD_BYTES * i], raw);
+    }
+    return true;
+}
+
 bool lsm6dsv_read_fifo(const lsm6dsv_t *dev, lsm6dsv_raw_samples_t *raw) {
     uint8_t status[2] = {0};
 

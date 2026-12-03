@@ -5,6 +5,9 @@
 
 #include "globals.h"
 #include "cpt9091a.h"
+#include "mfc.h"
+#include "user_time.h"
+
 
 volatile bool rgb_led_enabled = false;
 
@@ -18,7 +21,7 @@ static void init_failed(char* reason) {
             HAL_UART_Transmit(uart, (uint8_t*)"INITIALIZATION FAILED: ", 23, HAL_MAX_DELAY);
             HAL_UART_Transmit(uart, (uint8_t*)reason, reason_len, HAL_MAX_DELAY);
         );
-        HAL_Delay(250);
+        delay_ms(250);
     }
 }
 
@@ -29,7 +32,7 @@ static void init(void) {
     rgb_led.ch_b = rgb_led_blue_tim_channel;
     rgb_led.inverted = true;
     if (!rgb_led_init(&rgb_led)) { init_failed("RGB LED intialization failed"); }
-    else { rgb_led_enabled = true; }
+    else { rgb_led_enabled = true; }    
 
     if (!servo_init(&servo_pitch,
         &servo_tim,
@@ -50,7 +53,6 @@ static void init(void) {
         SERVO_MAX_PULSE_WIDTH_US,
         false
     ) || !servo_enable(&servo_yaw)) { init_failed("Yaw servo initialization failed.\r\n"); }
-
     
     if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) { init_failed("Buzzer initialization failed.\r\n"); }
 
@@ -58,7 +60,11 @@ static void init(void) {
 
     if (!lsm6dsv_init(&lsm6dsv, &lsm6dsv_config)) { init_failed("LSM6 initialization failed.\r\n"); }
 
+#ifdef SERVO_ZEROING_MODE
+    vTaskResume(servo_zero_task_handle);
+#else
     vTaskResume(master_task_handle);
+#endif
     vTaskDelete(NULL);
 }
 

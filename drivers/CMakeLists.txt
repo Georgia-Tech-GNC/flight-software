@@ -6,6 +6,7 @@ set(DRIVER_SOURCES
     cpt9091a/cpt9091a.c
     mfc/mfc.c
     lsm6dsv/lsm6dsv.c
+    user_time/user_time.c
 )
 
 # When adding new include's directories to core, make sure to add those files to this list 
@@ -16,6 +17,7 @@ set(DRIVER_INCLUDES
     cpt9091a
     mfc
     lsm6dsv
+    user_time
 )
 
 target_sources(${CMAKE_PROJECT_NAME} PUBLIC ${DRIVER_SOURCES})

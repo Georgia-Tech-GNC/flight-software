@@ -9,12 +9,22 @@
 #include "rgb_led.h"
 #include "lsm6dsv.h"
 
+// #define SERVO_ZEROING_MODE
+
 //****************************** TASK HANDLES AND METHODS ******************************//
 extern TaskHandle_t init_task_handle;
 extern TaskHandle_t master_task_handle;
 
+#ifdef SERVO_ZEROING_MODE
+extern TaskHandle_t servo_zero_task_handle;
+#endif
+
 void init_task(void *_params);
 void master_task(void *_params);
+
+#ifdef SERVO_ZEROING_MODE
+void servo_zero_task(void *_params);
+#endif
 
 //************************************ PERIPHERALS ************************************//
 extern servo_t servo_pitch;

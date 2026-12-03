@@ -83,8 +83,12 @@ uint32_t bus_i2c_get_locked(I2C_HandleTypeDef *hi2c);
 
 // HAL peripheral handles
 
-extern TIM_HandleTypeDef {{ platform.user_timebase.hal_timer_id }};
-#define user_timebase {{ platform.user_timebase.hal_timer_id }}
+extern TIM_HandleTypeDef {{ platform.user_timebase.hal_timer_low_id }};
+extern TIM_HandleTypeDef {{ platform.user_timebase.hal_timer_high_id }};
+#define user_timebase_low {{ platform.user_timebase.hal_timer_low_id }}
+#define user_timebase_high {{ platform.user_timebase.hal_timer_high_id }}
+
+
 
 {% for bus in platform.uart %}
 extern UART_HandleTypeDef {{ bus.hal_uart_id }};

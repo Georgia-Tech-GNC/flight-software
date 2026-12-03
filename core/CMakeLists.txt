@@ -6,6 +6,7 @@ set(CORE_SOURCES
     src/lookup_table.c
     src/master_task.c
     src/math_helpers.c
+    src/servo_zero.c
     src/shared_main.c
     src/state_estimation.c
 )

@@ -2,9 +2,11 @@ name: fc-h725ve
 base_renode_platform: renode/platforms/stm32h72x.repl
 
 user_timebase:
-  renode_timer_id: timer2
-  hal_timer_id: htim2
-  tim_clk_hz: 192000000
+  renode_timer_low_id: timer2
+  renode_timer_high_id: timer8
+  hal_timer_low_id: htim2
+  hal_timer_high_id: htim8
+  tim_clk_low_hz: 192000000
 uart:
   - hal_uart_id: huart7
     renode_uart_id: uart7

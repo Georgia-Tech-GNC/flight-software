@@ -8,6 +8,9 @@
 #include "isr.h"
 #include "task.h"
 #include "globals.h"
+#include "user_time.h"
+
+#include "mfc.h"
 
 #define STACK_SIZE 1024
 
@@ -18,6 +21,12 @@ TaskHandle_t init_task_handle;
 StaticTask_t master_task_buffer;
 StackType_t master_task_stack[STACK_SIZE];
 TaskHandle_t master_task_handle;
+
+#ifdef SERVO_ZEROING_MODE
+    StaticTask_t servo_zero_task_buffer;
+    StackType_t servo_zero_task_stack[STACK_SIZE];
+    TaskHandle_t servo_zero_task_handle;
+#endif
 
 servo_t servo_pitch;
 servo_t servo_yaw;
@@ -31,21 +40,42 @@ rgb_led_t rgb_led;
  * The main methods of all targets are expected to call this method once they are fully initialized
  */
 [[noreturn]] void shared_main(void) {
+
     init_task_handle = xTaskCreateStatic(init_task, "init", STACK_SIZE, NULL, 10, init_task_stack, &init_task_buffer);
     master_task_handle = xTaskCreateStatic(master_task, "main", STACK_SIZE, NULL, 5, master_task_stack, &master_task_buffer);
     
+#ifdef SERVO_ZEROING_MODE
+    servo_zero_task_handle = xTaskCreateStatic(servo_zero_task, "zero", STACK_SIZE, NULL, 9, servo_zero_task_stack, &servo_zero_task_buffer);
+#endif
+
     port_init();
 
-    if (init_task_handle && master_task_handle) {
+    if (init_task_handle && master_task_handle 
+#ifdef SERVO_ZEROING_MODE
+        && servo_zero_task_handle
+#endif
+    ) {
         vTaskSuspend(master_task_handle);
+#ifdef SERVO_ZEROING_MODE
+        vTaskSuspend(servo_zero_task_handle);
+#endif
         vTaskStartScheduler();
     } else {
         if (rgb_led_enabled) { rgb_led_set(&rgb_led, 255, 0, 0); }
         while (true) {
             WITH_UART(debug, HAL_UART_Transmit(uart, (uint8_t*)"Task creation failed!\r\n", 23, HAL_MAX_DELAY););
-            HAL_Delay(250);
+            delay_ms(250);
         }
     }
 
-    while (true) __asm__ volatile (""); // No return
+    while (true) { __NOP(); } // No return
 } 
+
+[[noreturn]] void vApplicationStackOverflowHook( TaskHandle_t xTask, char * pcTaskName ) {
+    UNUSED(xTask);
+    UNUSED(pcTaskName);
+
+    taskDISABLE_INTERRUPTS();
+    if (rgb_led_enabled) { rgb_led_set(&rgb_led, 255, 105, 180); }
+    while (true) { __NOP(); }
+}

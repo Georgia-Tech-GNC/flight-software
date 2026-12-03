@@ -92,7 +92,11 @@ uint32_t bus_i2c_get_locked(I2C_HandleTypeDef *hi2c);
 // HAL peripheral handles
 
 extern TIM_HandleTypeDef htim2;
-#define user_timebase htim2
+extern TIM_HandleTypeDef htim8;
+#define user_timebase_low htim2
+#define user_timebase_high htim8
+
+
 
 
 extern UART_HandleTypeDef huart7;

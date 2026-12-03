@@ -109,6 +109,9 @@ bool lsm6dsv_read_imu(const lsm6dsv_t *dev, lsm6dsv_imu_data_t *out);
 
 bool lsm6dsv_read_fifo(const lsm6dsv_t *dev, lsm6dsv_raw_samples_t *raw);
 
+/** Same as lsm6dsv_read_fifo, but faster with more stack usage */
+bool lsm6dsv_read_fifo_bulk(const lsm6dsv_t *dev, lsm6dsv_raw_samples_t *raw); 
+
 /*reads the free running timestamp counter*/
 bool lsm6dsv_read_timestamp(const lsm6dsv_t *dev, uint32_t *ticks);
 
@@ -123,6 +126,7 @@ bool lsm6dsv_read_regs(const lsm6dsv_t *dev, uint8_t reg, uint8_t *data, size_t 
 
 /*Writes one register */
 bool lsm6dsv_write_reg(const lsm6dsv_t *dev, uint8_t reg, uint8_t value);
+
 
 #endif
 

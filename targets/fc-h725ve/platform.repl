@@ -3,8 +3,8 @@
 
 using "renode/platforms/stm32h72x.repl"
 
-timer2:
-    frequency: 192000000
+:
+    frequency: 
 adis16500: Sensors.ADIS16500 @ spi1
     IRQ -> exti@7
 

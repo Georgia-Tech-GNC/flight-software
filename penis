@@ -1,0 +1,35 @@
+typedef enum LogType : uint8_t {
+    FSM_LOG_DATA  = 1,
+    ADIS_LOG_DATA = 2,
+} log_type_t;
+
+typedef struct __attribute__((packed)) {
+    uint8_t  id;
+    uint16_t status;
+    float    accel[3];
+    float    gyro[3];
+    uint64_t time_us;
+} adis_log_t;
+
+
+
+
+#define ADIS_LOG_EVERY 4
+static uint32_t adis_log_count, log_dropped;
+
+while ((xReceivedBytes = xMessageBufferReceive(adis_rcv_buffer_handle, &adis_reading, sizeof(adis_reading), 0)) > 0) {
+    if (fsm_state != GROUND && ++adis_log_count >= ADIS_LOG_EVERY) {
+        adis_log_count = 0;
+        const adis_log_t rec = {
+            .id = ADIS_LOG_DATA, .status = adis_reading.imu_status,
+            .accel = { adis_reading.accel_x, adis_reading.accel_y, adis_reading.accel_z },
+            .gyro  = { adis_reading.gyro_x,  adis_reading.gyro_y,  adis_reading.gyro_z },
+            .time_us = adis_reading.time,
+        };
+        if (!logger_write(&rec, sizeof rec)) { log_dropped++; }
+    }
+...
+}
+
+
+#define LOGGER_BUFFER_SIZE 65536u   // 64 KB ≈ 0.85 s at 76 KB/s

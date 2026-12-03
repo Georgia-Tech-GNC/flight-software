@@ -1,7 +1,6 @@
 #include "main.h"
 #include "port.h"
 #include "user_time.h"
-
 #include <stdatomic.h>
 
 uint64_t get_us_time() {

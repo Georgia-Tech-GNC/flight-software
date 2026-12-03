@@ -35,6 +35,10 @@ void __attribute__((weak)) {{ device }}_{{ callback }}_callback(void) {}
 {% for callback, hal_callback in callbacks.spi_callbacks %}
 void HAL_SPI_{{ hal_callback }}Callback(SPI_HandleTypeDef *hspi)
 {
+    if (hspi == &hspi1)  {
+        adis16500_spi_{{ callback }}_callback();
+        return;
+    }
     switch (bus_spi_get_locked(hspi))
     {
 {% for bus in platform.spi %}

@@ -61,6 +61,10 @@ void __attribute__((weak)) lps25hbtr_mem_rx_cplt_callback(void) {}
 
 void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi)
 {
+    if (hspi == &hspi1)  {
+        adis16500_spi_tx_cplt_callback();
+        return;
+    }
     switch (bus_spi_get_locked(hspi))
     {
 
@@ -77,6 +81,10 @@ void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi)
 
 void HAL_SPI_RxCpltCallback(SPI_HandleTypeDef *hspi)
 {
+    if (hspi == &hspi1)  {
+        adis16500_spi_rx_cplt_callback();
+        return;
+    }
     switch (bus_spi_get_locked(hspi))
     {
 
@@ -93,6 +101,10 @@ void HAL_SPI_RxCpltCallback(SPI_HandleTypeDef *hspi)
 
 void HAL_SPI_TxRxCpltCallback(SPI_HandleTypeDef *hspi)
 {
+    if (hspi == &hspi1)  {
+        adis16500_spi_tx_rx_cplt_callback();
+        return;
+    }
     switch (bus_spi_get_locked(hspi))
     {
 
@@ -109,6 +121,10 @@ void HAL_SPI_TxRxCpltCallback(SPI_HandleTypeDef *hspi)
 
 void HAL_SPI_TxHalfCpltCallback(SPI_HandleTypeDef *hspi)
 {
+    if (hspi == &hspi1)  {
+        adis16500_spi_tx_half_cplt_callback();
+        return;
+    }
     switch (bus_spi_get_locked(hspi))
     {
 
@@ -125,6 +141,10 @@ void HAL_SPI_TxHalfCpltCallback(SPI_HandleTypeDef *hspi)
 
 void HAL_SPI_RxHalfCpltCallback(SPI_HandleTypeDef *hspi)
 {
+    if (hspi == &hspi1)  {
+        adis16500_spi_rx_half_cplt_callback();
+        return;
+    }
     switch (bus_spi_get_locked(hspi))
     {
 
@@ -141,6 +161,10 @@ void HAL_SPI_RxHalfCpltCallback(SPI_HandleTypeDef *hspi)
 
 void HAL_SPI_ErrorCallback(SPI_HandleTypeDef *hspi)
 {
+    if (hspi == &hspi1)  {
+        adis16500_spi_error_callback();
+        return;
+    }
     switch (bus_spi_get_locked(hspi))
     {
 

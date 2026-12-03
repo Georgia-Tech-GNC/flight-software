@@ -19,9 +19,11 @@
 StaticTask_t init_task_buffer;
 StackType_t init_task_stack[STACK_SIZE];
 TaskHandle_t init_task_handle;
+
 StaticTask_t logger_task_buffer;
 StackType_t logger_task_stack[LOGGER_STACK_SIZE];
 TaskHandle_t logger_task_handle;
+
 StaticTask_t console_task_buffer;
 StackType_t console_task_stack[CONSOLE_STACK_SIZE];
 TaskHandle_t console_task_handle;
@@ -29,6 +31,11 @@ TaskHandle_t console_task_handle;
 StaticTask_t master_task_buffer;
 StackType_t master_task_stack[STACK_SIZE];
 TaskHandle_t master_task_handle;
+
+#define ADIS_RCV_BUFFER_SIZE 512
+MessageBufferHandle_t adis_rcv_buffer_handle;
+uint8_t adis_rcv_buffer_storage_area[ADIS_RCV_BUFFER_SIZE];
+StaticMessageBuffer_t adis_rcv_buffer;
 
 #ifdef SERVO_ZEROING_MODE
     StaticTask_t servo_zero_task_buffer;
@@ -52,6 +59,9 @@ rgb_led_t rgb_led;
     master_task_handle = xTaskCreateStatic(master_task, "main", STACK_SIZE, NULL, 5, master_task_stack, &master_task_buffer);
     logger_task_handle = xTaskCreateStatic(logger_task, "Logger", LOGGER_STACK_SIZE, NULL, tskIDLE_PRIORITY + 2, logger_task_stack, &logger_task_buffer);
     console_task_handle = xTaskCreateStatic(console_task, "Console", CONSOLE_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, console_task_stack, &console_task_buffer);
+    
+    adis_rcv_buffer_handle = xMessageBufferCreateStatic(ADIS_RCV_BUFFER_SIZE, adis_rcv_buffer_storage_area, &adis_rcv_buffer);
+
     logger_init();
     
 #ifdef SERVO_ZEROING_MODE
@@ -60,7 +70,7 @@ rgb_led_t rgb_led;
 
     port_init();
 
-    if (init_task_handle && master_task_handle 
+    if (init_task_handle && master_task_handle && adis_rcv_buffer_handle
 #ifdef SERVO_ZEROING_MODE
         && servo_zero_task_handle
 #endif

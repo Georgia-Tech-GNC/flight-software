@@ -56,16 +56,30 @@ static void init(void) {
     ) || !servo_enable(&servo_yaw)) { init_failed("Yaw servo initialization failed.\r\n"); }
     
     if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) { init_failed("Buzzer initialization failed.\r\n"); }
+    cpt9091a_deinit();
+    HAL_DAC_SetValue(
+        &buzzer_dac,
+        buzzer_dac_channel,
+        DAC_ALIGN_12B_R,
+        0
+    );
+
+    HAL_DAC_Start(&buzzer_dac, buzzer_dac_channel);
 
     if (!lps25hbtr_initialize(&lps25hbtr_data)) { init_failed("Barometer initialization failed.\r\n"); }
 
     if (!lsm6dsv_init(&lsm6dsv, &lsm6dsv_config)) { init_failed("LSM6 initialization failed.\r\n"); }
 
+    if (!adis_init(&hspi1,adis16500_spi_cs_pin, adis16500_spi_cs_port, adis_rcv_buffer_handle)) { 
+        init_failed("ADIS initialization failed.\r\n"); 
+    }
+
+    lfs_start();
+
 #ifdef SERVO_ZEROING_MODE
     vTaskResume(servo_zero_task_handle);
 #else
     vTaskResume(master_task_handle);
-    lfs_start();
     vTaskResume(logger_task_handle);
     vTaskResume(console_task_handle);
 #endif

@@ -14,7 +14,7 @@ typedef struct AltitudeKalmanFilter {
 
 typedef struct StateEstimate {
     bool have_last_imu_timestep;
-    float last_imu_timestep;
+    uint64_t last_imu_timestep;
     quaternion_t orientation;
     vector3_t acceleration;
     vector3_t velocity;
@@ -30,7 +30,7 @@ void altitude_kalman_filter_update(altitude_kalman_filter_t *filter, float32_t a
 bool process_imu_packet(
     state_estimate_t *state_estimate,
     altitude_kalman_filter_t *altitude_filter,
-    const vector3_t body_acceleration, const vector3_t angular_rate, float timestep 
+    const vector3_t body_acceleration, const vector3_t angular_rate, uint64_t timestep 
 );
 
 void process_barometer_packet(

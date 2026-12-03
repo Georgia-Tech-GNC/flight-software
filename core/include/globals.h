@@ -3,11 +3,13 @@
 
 #include "FreeRTOS.h"
 #include "task.h"
+#include "message_buffer.h"
 
 #include "servo.h"
 #include "lps25hbtr.h"
 #include "rgb_led.h"
 #include "lsm6dsv.h"
+#include "adis16500.h"
 #include "logger_task.h"
 
 // #define SERVO_ZEROING_MODE
@@ -17,6 +19,8 @@ extern TaskHandle_t init_task_handle;
 extern TaskHandle_t master_task_handle;
 extern TaskHandle_t logger_task_handle;
 extern TaskHandle_t console_task_handle;
+
+extern MessageBufferHandle_t adis_rcv_buffer_handle;
 
 #ifdef SERVO_ZEROING_MODE
 extern TaskHandle_t servo_zero_task_handle;

@@ -101,15 +101,31 @@ void master_task(void *_params) {
     rgb_led_set(&rgb_led, 0, 255, 0);
     
     TickType_t next_loop_time = xTaskGetTickCount();
-    // TODO: initialize state estimation and kalman filter
+
+    altitude_kalman_filter_init(&altitude_filter, 0);
+    state_estimate.have_last_imu_timestep = false;
+    memcpy(&state_estimate.orientation, (quaternion_t){1.0f, 0.0f, 0.0f, 0.0f}, sizeof(quaternion_t));
+    memset(&state_estimate.acceleration, 0, sizeof(vector3_t));
+    memset(&state_estimate.velocity, 0, sizeof(vector3_t));
+    memset(&state_estimate.position, 0, sizeof(vector3_t));
+
+    adis_start_transfer();
+    uint32_t adis_invalid_packet_counter = 0;
 
     while (true) {
-        lsm6dsv_raw_samples_t samples;
-        lsm6dsv_read_fifo(&lsm6dsv, &samples);
-        for (int i = 0; i < samples.accel_count; i++) {
-            // TODO: timesteps
-            // process_imu_packet(&state_estimate, &altitude_filter, samples.accel_mps2[i], samples.gyro_rads[i], 0);
-        }
+        adis_burst_read_t adis_reading;
+        size_t xReceivedBytes;
+        while (
+            (xReceivedBytes = xMessageBufferReceive(adis_rcv_buffer_handle, &adis_reading, sizeof(adis_reading), 0))
+             > 0
+        ) {
+            if (!status_is_ok(adis_reading.imu_status)) { adis_invalid_packet_counter++; }
+            else {
+                const vector3_t accel = {adis_reading.accel_x, adis_reading.accel_y, adis_reading.accel_z};
+                const vector3_t omega = {DEG2RAD(adis_reading.gyro_x), DEG2RAD(adis_reading.gyro_y), DEG2RAD(adis_reading.gyro_z)};
+                process_imu_packet(&state_estimate, &altitude_filter, accel, omega, adis_reading.time);
+            }
+        } 
         // process_barometer_packet(&state_estimate, &altitude_filter, (float)lps25hbtr_get_altitude(&lps25hbtr_data));
 
         // TODO: read telemetry data to decide when to leave armed state

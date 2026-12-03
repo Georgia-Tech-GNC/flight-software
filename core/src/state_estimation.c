@@ -87,13 +87,12 @@ static void update_orientation_and_acceleration(
     }
     normalize_quaternion(estimate->orientation);
     rotate_vector(estimate->orientation, body_acceleration, estimate->acceleration);
-    estimate->acceleration[2] += 9.81f; // Gravity offset
 }
 
 bool process_imu_packet(
     state_estimate_t *state_estimate,
     altitude_kalman_filter_t *altitude_filter,
-    const vector3_t body_acceleration, const vector3_t angular_rate, float timestep 
+    const vector3_t body_acceleration, const vector3_t angular_rate, uint64_t timestep 
 ) {
     if (state_estimate == NULL || altitude_filter == NULL) { return false; }
     if (!state_estimate->have_last_imu_timestep) {
@@ -103,7 +102,7 @@ bool process_imu_packet(
         return true;
     }
     if (timestep <= state_estimate->last_imu_timestep) { return false; }
-    float32_t dt_seconds = (float32_t)(timestep - state_estimate->last_imu_timestep) * 0.001f;
+    float32_t dt_seconds = (float32_t)(timestep - state_estimate->last_imu_timestep) * 0.000001f;
     if (!isfinite(dt_seconds) || dt_seconds <= 0.0f) { return false; }
     state_estimate->last_imu_timestep = timestep;
 

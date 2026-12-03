@@ -205,6 +205,8 @@ static bool bus_unlock_internal(
 
 void port_init(void)
 {
+    HAL_TIM_Base_Start(&user_timebase_high);
+    HAL_TIM_Base_Start(&user_timebase_low);
 {% for bus in platform.uart %}
     {{ bus.hal_uart_id }}_mutex =
         xSemaphoreCreateMutexStatic(&{{ bus.hal_uart_id }}_mutex_buffer);

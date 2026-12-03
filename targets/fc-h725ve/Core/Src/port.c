@@ -231,6 +231,8 @@ static bool bus_unlock_internal(
 
 void port_init(void)
 {
+    HAL_TIM_Base_Start(&user_timebase_high);
+    HAL_TIM_Base_Start(&user_timebase_low);
 
     huart7_mutex =
         xSemaphoreCreateMutexStatic(&huart7_mutex_buffer);

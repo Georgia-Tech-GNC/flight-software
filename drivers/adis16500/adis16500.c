@@ -179,6 +179,13 @@ void adis16500_data_ready_callback() {
 }
 
 bool adis_init(SPI_HandleTypeDef *spi_handle, uint16_t cs_pin, GPIO_TypeDef *cs_pin_port, MessageBufferHandle_t msg_buffer) {
+    HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
+    delay_ms(50);
+    HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_RESET);
+    delay_ms(50);
+    HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
+    delay_us(10);
+
     adis16500.spi_handle = spi_handle;
     adis16500.cs_pin = cs_pin;
     adis16500.cs_pin_port = cs_pin_port;

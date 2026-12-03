@@ -8,6 +8,7 @@
 #include "state_estimation.h"
 #include "mfc.h"
 #include "user_time.h"
+#include "rolling_window.h"
 
 const TickType_t MASTER_FREQUENCY = pdMS_TO_TICKS(3);
 
@@ -96,6 +97,8 @@ static void log_fsm_data(float yaw_cmd, float pitch_cmd) {
     logger_write(data, packet_size);
 }
 
+rolling_window_t roll_yaw, roll_pitch, roll_roll;
+
 void master_task(void *_params) {
     UNUSED(_params);
     rgb_led_set(&rgb_led, 0, 255, 0);
@@ -112,7 +115,7 @@ void master_task(void *_params) {
     adis_start_transfer();
     uint32_t adis_invalid_packet_counter = 0;
 
-    while (true) {
+    for (uint32_t master_tick = 0;; master_tick++) {
         adis_burst_read_t adis_reading;
         size_t xReceivedBytes;
         while (
@@ -123,7 +126,13 @@ void master_task(void *_params) {
             else {
                 const vector3_t accel = {adis_reading.accel_x, adis_reading.accel_y, adis_reading.accel_z};
                 const vector3_t omega = {DEG2RAD(adis_reading.gyro_x), DEG2RAD(adis_reading.gyro_y), DEG2RAD(adis_reading.gyro_z)};
+                rolling_window_push(&roll_yaw, adis_reading.gyro_x);
+                rolling_window_push(&roll_pitch, adis_reading.gyro_y);
+                rolling_window_push(&roll_roll, adis_reading.gyro_z);
                 process_imu_packet(&state_estimate, &altitude_filter, accel, omega, adis_reading.time);
+
+                logger_write(&adis_reading, sizeof(adis_burst_read_t));
+                logger_write(&adis_reading, sizeof(adis_burst_read_t));
             }
         } 
         // process_barometer_packet(&state_estimate, &altitude_filter, (float)lps25hbtr_get_altitude(&lps25hbtr_data));

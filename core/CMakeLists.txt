@@ -10,6 +10,7 @@ set(CORE_SOURCES
     src/shared_main.c
     src/state_estimation.c
     src/logger_task.c
+    src/rolling_window.c
     src/console/console_task.c
     src/console/console.c
     src/console/cmd.c

@@ -93,12 +93,6 @@ bool servo_set_pulse_us(servo_t *servo, uint16_t pulse_us) {
 
     uint32_t counts = (uint32_t)roundf(((float)pulse_us * (float)servo->timer_counter_freq_hz) / 1000000.0f);
 
-    char buf[256];
-    uint16_t sz = (uint16_t)npf_snprintf(buf, 256, "counts: %d\r\n", counts);
-    WITH_UART(debug,
-        HAL_UART_Transmit(uart, (uint8_t*)buf, sz, HAL_MAX_DELAY);
-    );
-
     __HAL_TIM_SET_COMPARE(servo->htim, servo->tim_channel, counts);
 
     return true;

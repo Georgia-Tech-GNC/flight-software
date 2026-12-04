@@ -9,15 +9,16 @@
 #include "mfc.h"
 #include "user_time.h"
 #include "rolling_window.h"
+#include "colors.h"
 
 const TickType_t MASTER_FREQUENCY = pdMS_TO_TICKS(3);
 
 typedef enum FSMState : uint8_t {
-    GROUND, ARMED, FAST_ASCENT, CONTROLLED, UNCONTROLLED, PYRO, LANDED, EMERGENCY_STOP
+    GROUND, ARMED, ASCENT, PYRO, LANDED, EMERGENCY_STOP
 } fsm_state_t;
 
 typedef enum LogType : uint8_t {
-    FSM_LOG_DATA = 1
+    FSM_LOG_DATA = 1, ADIS_LOG_DATA = 2
 } log_type_t;
 
 static fsm_state_t fsm_state;
@@ -27,7 +28,13 @@ altitude_kalman_filter_t altitude_filter;
 state_estimate_t state_estimate;
 
 static void set_fsm_state(fsm_state_t new_state) {    
-    if (new_state == FAST_ASCENT) { launch_time = xTaskGetTickCount(); }
+    if (new_state == ASCENT) { launch_time = xTaskGetTickCount(); }
+
+    if (new_state == ARMED) {
+        cpt9091a_play_square(1, 2000);
+    } else {
+        cpt9091a_play_square(0, 2000);
+    }
     
     if (new_state == PYRO) { 
         pyro_time = xTaskGetTickCount();
@@ -36,6 +43,27 @@ static void set_fsm_state(fsm_state_t new_state) {
     } else {
         mfc_pyro1_set(false);
         mfc_pyro2_set(false);
+    }
+
+    switch (new_state) {
+        case GROUND:
+            rgb_led_set(&rgb_led, OLIVE);
+            break;
+        case ARMED:
+            rgb_led_set(&rgb_led, YELLOW);
+            break;
+        case ASCENT:
+            rgb_led_set(&rgb_led, BLUE);
+            break;
+        case PYRO:
+            rgb_led_set(&rgb_led, ORANGE);
+            break;
+        case LANDED:
+            rgb_led_set(&rgb_led, WHITE);
+            break;
+        case EMERGENCY_STOP:
+            rgb_led_set(&rgb_led, HOT_PINK);
+            break;
     }
 
     fsm_state = new_state;
@@ -49,26 +77,17 @@ static TickType_t get_ticks_since_pyro_deploy() {
     return xTaskGetTickCount() - pyro_time;
 }
 
-static void step_fsm() {
-    // For certain states, we intentionally fall through to next case when transitioning to allow
-    // for multi-stage transitions immediately if needed
+static void step_fsm(float accel) {
     switch (fsm_state) {
-        case GROUND: break;
+        case GROUND: 
+            if (get_us_time() > 10'000'000) { set_fsm_state(ARMED); }
+            break;
         case ARMED: 
-            if (state_estimate.velocity[2] > 5 && state_estimate.acceleration[2] > 0) {
-                set_fsm_state(FAST_ASCENT);
-            } { break; }
-        case FAST_ASCENT:
-            if (get_ticks_since_launch() >= pdMS_TO_TICKS(1000) && state_estimate.position[2] > 1) {
-                set_fsm_state(CONTROLLED);
-            } else { break; }
-        case CONTROLLED:
-            // TODO: add failsafe to disable controls if angle is too large?
-            if (get_ticks_since_launch() >= pdMS_TO_TICKS(10000)) {
-                set_fsm_state(UNCONTROLLED);
-            } else { break; }
-        case UNCONTROLLED:
-            // TODO: add support for detecting apogee as well
+            if (accel > 0) {
+                set_fsm_state(ASCENT);
+            }
+            break;
+        case ASCENT:
             if (get_ticks_since_launch() >= pdMS_TO_TICKS(16000)) {
                 set_fsm_state(PYRO);
             }
@@ -97,7 +116,20 @@ static void log_fsm_data(float yaw_cmd, float pitch_cmd) {
     logger_write(data, packet_size);
 }
 
-rolling_window_t roll_yaw, roll_pitch, roll_roll;
+static void log_adis_packet(const adis_burst_read_t* adis_packet) {
+    uint8_t data[sizeof(adis_burst_read_t) + 1];
+    data[0] = ADIS_LOG_DATA;
+    memcpy(data + 1, adis_packet, sizeof(adis_burst_read_t));
+    logger_write(data, sizeof(adis_burst_read_t) + 1);
+}
+
+float yaw_buff[2000], pitch_buff[2000], roll_buff[2000];
+rolling_window_t roll_yaw = { .data = yaw_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
+rolling_window_t roll_pitch = { .data = pitch_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
+rolling_window_t roll_roll = { .data = roll_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
+
+float accel_buff[100];
+rolling_window_t roll_accel = { .data = accel_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
 
 void master_task(void *_params) {
     UNUSED(_params);
@@ -124,28 +156,48 @@ void master_task(void *_params) {
         ) {
             if (!status_is_ok(adis_reading.imu_status)) { adis_invalid_packet_counter++; }
             else {
-                const vector3_t accel = {adis_reading.accel_x, adis_reading.accel_y, adis_reading.accel_z};
-                const vector3_t omega = {DEG2RAD(adis_reading.gyro_x), DEG2RAD(adis_reading.gyro_y), DEG2RAD(adis_reading.gyro_z)};
-                rolling_window_push(&roll_yaw, adis_reading.gyro_x);
-                rolling_window_push(&roll_pitch, adis_reading.gyro_y);
-                rolling_window_push(&roll_roll, adis_reading.gyro_z);
-                process_imu_packet(&state_estimate, &altitude_filter, accel, omega, adis_reading.time);
-
-                logger_write(&adis_reading, sizeof(adis_burst_read_t));
-                logger_write(&adis_reading, sizeof(adis_burst_read_t));
+                rolling_window_push(&roll_accel, -adis_reading.accel_y);
+                if (fsm_state == GROUND) {
+                    rolling_window_push(&roll_yaw, adis_reading.gyro_x);
+                    rolling_window_push(&roll_pitch, adis_reading.gyro_y);
+                    rolling_window_push(&roll_roll, adis_reading.gyro_z);
+                } else {
+                    const vector3_t accel = {
+                        adis_reading.accel_x,
+                        adis_reading.accel_y,
+                        adis_reading.accel_z
+                    };
+                    const vector3_t omega = {
+                        DEG2RAD(adis_reading.gyro_x),// - rolling_window_mean(&roll_yaw),
+                        DEG2RAD(adis_reading.gyro_y),// - rolling_window_mean(&roll_pitch),
+                        DEG2RAD(adis_reading.gyro_z)// - rolling_window_mean(&roll_roll)
+                    };
+                    process_imu_packet(&state_estimate, &altitude_filter, accel, omega, adis_reading.time);
+                    log_adis_packet(&adis_reading);
+                }
             }
         } 
         // process_barometer_packet(&state_estimate, &altitude_filter, (float)lps25hbtr_get_altitude(&lps25hbtr_data));
 
         // TODO: read telemetry data to decide when to leave armed state
+        step_fsm(rolling_window_mean(&roll_accel));
 
-        step_fsm();
 
         // TODO: run controller
         servo_set_pos(&servo_pitch, 0.0f);
         servo_set_pos(&servo_yaw, 0.0f);
-        if (fsm_state != EMERGENCY_STOP) {
-            log_fsm_data(0.0f, 0.0f);
+        log_fsm_data(0.0f, 0.0f);
+
+        if (master_tick % 100 == 0) {
+            char buff[256];
+            vector3_t euler; quaternion_to_euler(state_estimate.orientation, euler);
+            uint16_t sz = (uint16_t)npf_snprintf(
+                buff, 256, "STATE: %f | %f %f %f | %f %f %f | %d\r\n",
+                rolling_window_mean(&roll_accel),
+                state_estimate.position[0], state_estimate.position[1], state_estimate.position[2],
+                euler[0], euler[1], euler[2], fsm_state
+            );
+            WITH_UART(debug, HAL_UART_Transmit(uart, (uint8_t*)buff, sz, HAL_MAX_DELAY));
         }
         
         vTaskDelayUntil(&next_loop_time, MASTER_FREQUENCY);

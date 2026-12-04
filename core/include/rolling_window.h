@@ -3,12 +3,11 @@
 
 #include <stdint.h>
 
-#define ROLLING_WINDOW_SIZE 80
-
 typedef struct RollingWindow {
-    float data[ROLLING_WINDOW_SIZE];
+    float* data;
     uint16_t head;
     uint16_t size;
+    uint16_t max_size;
     double sum;
 } rolling_window_t;
 

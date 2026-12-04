@@ -57,8 +57,8 @@ rgb_led_t rgb_led;
 [[noreturn]] void shared_main(void) {
     init_task_handle = xTaskCreateStatic(init_task, "init", STACK_SIZE, NULL, 10, init_task_stack, &init_task_buffer);
     master_task_handle = xTaskCreateStatic(master_task, "main", STACK_SIZE, NULL, 5, master_task_stack, &master_task_buffer);
-    logger_task_handle = xTaskCreateStatic(logger_task, "Logger", LOGGER_STACK_SIZE, NULL, tskIDLE_PRIORITY + 2, logger_task_stack, &logger_task_buffer);
-    console_task_handle = xTaskCreateStatic(console_task, "Console", CONSOLE_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, console_task_stack, &console_task_buffer);
+    logger_task_handle = xTaskCreateStatic(logger_task, "logger", LOGGER_STACK_SIZE, NULL, 2, logger_task_stack, &logger_task_buffer);
+    console_task_handle = xTaskCreateStatic(console_task, "console", CONSOLE_STACK_SIZE, NULL, 1, console_task_stack, &console_task_buffer);
     
     adis_rcv_buffer_handle = xMessageBufferCreateStatic(ADIS_RCV_BUFFER_SIZE, adis_rcv_buffer_storage_area, &adis_rcv_buffer);
 

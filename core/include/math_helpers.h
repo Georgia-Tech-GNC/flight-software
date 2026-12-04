@@ -19,4 +19,6 @@ float l2_norm(const float *a, const int block_size);
 
 void normalize_quaternion(quaternion_t a);
 
+void quaternion_to_euler(const quaternion_t q, vector3_t euler);
+
 #endif

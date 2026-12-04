@@ -22,7 +22,7 @@
 
 /* Stream buffer; storage needs one extra byte (FreeRTOS rule) */
 static StaticStreamBuffer_t sb_struct;
-static uint8_t              sb_storage[LOGGER_BUFFER_SIZE + 1u];
+static __attribute__((section(".dma"))) uint8_t sb_storage[LOGGER_BUFFER_SIZE + 1u];
 static StreamBufferHandle_t sb;
 
 /* Stream buffer allows only one writer at a time. */

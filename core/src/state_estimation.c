@@ -121,7 +121,7 @@ bool process_imu_packet(
     }
 
     if (altitude_filter->initialized) {
-        altitude_kalman_filter_predict(altitude_filter, state_estimate->acceleration[2] + 9.81f, dt_seconds);
+        altitude_kalman_filter_predict(altitude_filter, state_estimate->acceleration[2] - 9.80665f, dt_seconds);
         state_estimate->position[2] = altitude_filter->altitude;
         state_estimate->velocity[2] = altitude_filter->vertical_velocity;
     } else {

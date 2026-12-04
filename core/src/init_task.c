@@ -55,18 +55,8 @@ static void init(void) {
         false
     ) || !servo_enable(&servo_yaw)) { init_failed("Yaw servo initialization failed.\r\n"); }
     
-    /* if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) { init_failed("Buzzer initialization failed.\r\n"); }
-    cpt9091a_deinit();
-    HAL_DAC_SetValue(
-        &buzzer_dac,
-        buzzer_dac_channel,
-        DAC_ALIGN_12B_R,
-        0
-    ); */
-    HAL_GPIO_WritePin(PIEZO_OUT_GPIO_Port, PIEZO_OUT_Pin, GPIO_PIN_RESET);
-
-    HAL_DAC_Start(&buzzer_dac, buzzer_dac_channel);
-
+    if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) { init_failed("Buzzer initialization failed.\r\n"); }
+ 
     if (!lps25hbtr_initialize(&lps25hbtr_data)) { init_failed("Barometer initialization failed.\r\n"); }
 
     if (!lsm6dsv_init(&lsm6dsv, &lsm6dsv_config)) { init_failed("LSM6 initialization failed.\r\n"); }

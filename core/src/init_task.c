@@ -9,6 +9,7 @@
 #include "user_time.h"
 
 #include "lfs_app.h"
+#include "nanoprintf.h"
 
 volatile bool rgb_led_enabled = false;
 
@@ -61,8 +62,10 @@ static void init(void) {
 
     if (!lsm6dsv_init(&lsm6dsv, &lsm6dsv_config)) { init_failed("LSM6 initialization failed.\r\n"); }
 
-    if (!adis_init(&hspi1,adis16500_spi_cs_pin, adis16500_spi_cs_port, adis_rcv_buffer_handle)) { 
-        init_failed("ADIS initialization failed.\r\n"); 
+    if (!adis_init(&hspi1,adis16500_spi_cs_pin, adis16500_spi_cs_port, adis_rcv_buffer_handle)) {
+        char error_msg[256];
+        npf_snprintf(error_msg, 256, "ADIS initialization failed with error code: %x\r\n", ADIS_ERROR_CODE); 
+        init_failed(error_msg); 
     }
 
     lfs_start();

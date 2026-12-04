@@ -10,4 +10,6 @@ dependencies = [
     "pyyaml==6.0.*",
     "littlefs-python==0.19.*",
     "pyserial>=3.5",
+    "matplotlib>=3.11.2",
+    "pvlib>=0.16.1",
 ]

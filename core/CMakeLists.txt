@@ -11,6 +11,9 @@ set(CORE_SOURCES
     src/state_estimation.c
     src/logger_task.c
     src/rolling_window.c
+    src/packet_encode.c
+    src/protocol.c
+    src/crc_hash.c
     src/console/console_task.c
     src/console/console.c
     src/console/cmd.c

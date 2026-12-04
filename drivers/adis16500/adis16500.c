@@ -193,7 +193,9 @@ static bool adis_flush_spi(void) {
         HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
         delay_us(ADIS_STALL_TIME_US);
         if (status != HAL_OK) { return false; }
-    }
+    }   
+    uint8_t more_zeros[36] = {0};
+    HAL_SPI_Transmit(adis16500.spi_handle, more_zeros, 36, ADIS_SPI_TIMEOUT_MS);
     return true;
 }
 
@@ -206,37 +208,44 @@ static bool adis_software_reset(void) {
     return true;
 }
 
-bool adis_init(SPI_HandleTypeDef *spi_handle, uint16_t cs_pin, GPIO_TypeDef *cs_pin_port, MessageBufferHandle_t msg_buffer) {
-    // HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
-    // delay_ms(50);
-    // HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_RESET);
-    // delay_ms(50);
-    // HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
-    // delay_us(10);
+uint32_t ADIS_ERROR_CODE = 0;
 
+bool adis_init(SPI_HandleTypeDef *spi_handle, uint16_t cs_pin, GPIO_TypeDef *cs_pin_port, MessageBufferHandle_t msg_buffer) {
     adis16500.spi_handle = spi_handle;
     adis16500.cs_pin = cs_pin;
     adis16500.cs_pin_port = cs_pin_port;
     adis_message_buffer = msg_buffer;
 
-    if (adis16500.spi_handle == NULL || adis16500.cs_pin_port == NULL || msg_buffer == NULL) { return false; }
+    if (adis16500.spi_handle == NULL || adis16500.cs_pin_port == NULL || msg_buffer == NULL) {
+        ADIS_ERROR_CODE = 0x10000; 
+        return false; 
+    }
     HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
     delay_ms(350);
     
-    if (!adis_flush_spi())      { return false; }
-    if (!adis_software_reset()) { return false; }
+    if (!adis_flush_spi()) {
+        ADIS_ERROR_CODE = 0x20000;
+        return false;
+    }
+    if (!adis_software_reset()) { 
+        ADIS_ERROR_CODE = 0x30000;
+        return false; 
+    }
 
     uint16_t prod_id; 
     if (!adis_read_reg(ADIS_PROD_ID_REG, &prod_id) || prod_id != ADIS16500_PROD_ID) { 
+        ADIS_ERROR_CODE = 0x40000 | (uint32_t)prod_id;
         return false; 
     }
     
     uint16_t status;
     if (!adis_read_reg(ADIS_DIAG_STAT_REG, &status) || !status_is_ok(status)) { 
+        ADIS_ERROR_CODE = 0x50000 | (uint32_t)status;
         return false; 
     }
 
     if (!adis_write_verify_reg(ADIS_MSC_CTRL_REG, ADIS_MSC_CTRL_BURST32, ADIS_MSC_CTRL_WRITE_TIME_US)) { 
+        ADIS_ERROR_CODE = 0x60000;
         return false; 
     }
 

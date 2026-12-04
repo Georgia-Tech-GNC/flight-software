@@ -10,6 +10,8 @@
 #include "user_time.h"
 #include "rolling_window.h"
 #include "colors.h"
+#include "protocol.h"
+#include "packet_encode.c"
 
 const TickType_t MASTER_FREQUENCY = pdMS_TO_TICKS(3);
 
@@ -22,7 +24,7 @@ typedef enum LogType : uint8_t {
 } log_type_t;
 
 static fsm_state_t fsm_state;
-static TickType_t launch_time, pyro_time;
+static TickType_t launch_time = 0xFFFFFFFF, pyro_time;
 
 altitude_kalman_filter_t altitude_filter;
 state_estimate_t state_estimate;
@@ -70,6 +72,7 @@ static void set_fsm_state(fsm_state_t new_state) {
 }
 
 static TickType_t get_ticks_since_launch() {
+    if (launch_time == 0xFFFFFFFF) { return 0; }
     return xTaskGetTickCount() - launch_time;
 }
 
@@ -225,7 +228,7 @@ void master_task(void *_params) {
         servo_set_pos(&servo_yaw, 0.0f);
         log_fsm_data(0.0f, 0.0f);
 
-        if (master_tick % 100 == 0) {
+        /*if (master_tick % 100 == 0) {
             char buff[256];
             vector3_t euler; quaternion_to_euler(state_estimate.orientation, euler);
             uint16_t sz = (uint16_t)npf_snprintf(
@@ -236,6 +239,22 @@ void master_task(void *_params) {
                 euler[0], euler[1], euler[2], fsm_state
             );
             WITH_UART(debug, HAL_UART_Transmit(uart, (uint8_t*)buff, sz, HAL_MAX_DELAY));
+        }*/
+
+        if (master_tick % 64 == 0) {
+            struct RocketState rocket_state = {
+                .time_since_launch = get_ticks_since_launch(),
+                .altitude = rolling_window_mean(&roll_alt),
+                .vertical_body_accel = rolling_window_mean(&roll_accel),
+                .pyro_status_1 = mfc_pyro1_status(),
+                .pyro_status_2 = mfc_pyro2_status(),
+                .state = fsm_state,
+                .timestamp = (int64_t)get_us_time()
+            };
+            uint8_t payload_buffer[27], packet_buffer[32];
+            RocketState_encode(&rocket_state, payload_buffer);
+            generate_packet(packet_buffer, 27, packet_buffer, ROCKETSTATE_MSG_ID);
+            // TODO: send the packet in packet_buffer
         }
         
         vTaskDelayUntil(&next_loop_time, MASTER_FREQUENCY);

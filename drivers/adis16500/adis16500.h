@@ -25,4 +25,6 @@ void adis_stop_transfer();
 
 bool status_is_ok(uint16_t imu_status);
 
+extern uint32_t ADIS_ERROR_CODE;
+
 #endif

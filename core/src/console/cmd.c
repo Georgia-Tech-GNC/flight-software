@@ -682,6 +682,37 @@ void cmd_write(const char *file, const char *text)
   uart_print(msg);
 }
 
+/** Runs when the user answered "yes" to ferase */
+static void ferase_now(const char *unused)
+{
+  (void)unused;
+  char msg[96];
+
+  if (usb_msc_ready()) { uart_print("usb mode is on: type usboff first\r\n"); return; }
+  if (lfs_mounted) {
+    lfs_unmount(&lfs);   // the filesystem is about to disappear
+    lfs_mounted = 0;
+  }
+
+  uart_print("erasing the whole chip (typ 40 s, up to 200 s)...\r\n");
+  const uint32_t t0 = HAL_GetTick();
+  const w25q_err_t err = w25q_erase_chip();
+  const uint32_t ms = HAL_GetTick() - t0;
+
+  if (err != W25Q_OK) {
+    snprintf(msg, sizeof msg, "chip erase failed (error %d) after %lu ms\r\n", (int)err, (unsigned long)ms);
+  } else {
+    snprintf(msg, sizeof msg, "chip erased in %lu ms: type format to make a new filesystem\r\n", (unsigned long)ms);
+  }
+  uart_print(msg);
+}
+
+// "ferase": erases every byte of the chip (all files, the filesystem itself) after the user types "yes"
+void cmd_ferase(void)
+{
+  console_confirm("erase the WHOLE chip (all files, no filesystem after)?", ferase_now, "");
+}
+
 #define CSV_FILE   "data.csv"
 #define CSV_FLOATS 50u
 

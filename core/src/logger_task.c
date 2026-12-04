@@ -5,12 +5,15 @@
 
 #include "logger_task.h"
 
-#include "FreeRTOS.h"
-#include "semphr.h"
-#include "stream_buffer.h"
-#include "task.h"
+#include <FreeRTOS.h>
+#include <task.h>
+#include <semphr.h>
+#include <stream_buffer.h>
+
+#include "nanoprintf.h"
 
 #include "lfs_app.h"
+#include "port.h"
 #include "w25q_lfs.h"
 
 #define CHUNK_SIZE  4096u    // most bytes written to the file at once
@@ -31,8 +34,10 @@ static uint8_t                file_buf[W25Q_LFS_CACHE_SIZE]; // littlefs has no 
 static struct lfs_file_config file_cfg = { .buffer = file_buf };
 static uint8_t                chunk[CHUNK_SIZE];
 
+static volatile bool started; // logger task has run at least once
 static volatile bool paused;
 static volatile bool paused_ack;
+static volatile bool stopped; // a write failed (chip full)
 
 void logger_init(void)
 {
@@ -60,6 +65,9 @@ void logger_pause(void)
 {
     paused_ack = false;
     paused     = true;
+    if (!started) {
+        return; // never ran: no file is open, nothing to wait for
+    }
     while (!paused_ack) { // set by the task on its next loop, after closing the file
         vTaskDelay(pdMS_TO_TICKS(5));
     }
@@ -68,11 +76,27 @@ void logger_pause(void)
 void logger_resume(void)
 {
     paused = false;
+    stopped = false;
+}
+
+/** close the file and stop writing until logger_resume() */
+static void stop_logging(int err)
+{
+    (void)lfs_file_close(&lfs, &file);
+    stopped = true;
+
+    char msg[96];
+    npf_snprintf(msg, sizeof msg, "logger: write failed (error %d%s), logging stopped\r\n",
+             err, err == LFS_ERR_NOSPC ? ", flash full" : "");
+    WITH_UART(debug,
+        HAL_UART_Transmit(uart, (const uint8_t *)msg, (uint16_t)strlen(msg), HAL_MAX_DELAY);
+    );
 }
 
 void logger_task(void *params)
 {
     (void)params;
+    started = true;
     bool is_open = false;
     TickType_t last_sync = xTaskGetTickCount();
 
@@ -83,20 +107,29 @@ void logger_task(void *params)
                 is_open = false;
             }
             paused_ack = true;
-        } else if (!is_open && lfs_mounted) {
+        } else if (!is_open && !stopped && lfs_mounted) {
             is_open = lfs_file_opencfg(&lfs, &file, LOGGER_FILE,
                                        LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND, &file_cfg) == 0;
+            stopped = !is_open; 
         }
 
         // Sleeps until bytes arrive (or timeout)
         const size_t n = xStreamBufferReceive(sb, chunk, sizeof chunk, pdMS_TO_TICKS(100));
         if (n > 0u && is_open) {
-            (void)lfs_file_write(&lfs, &file, chunk, (lfs_size_t)n); // not open: bytes are dropped
+             const lfs_ssize_t w = lfs_file_write(&lfs, &file, chunk, (lfs_size_t)n); // not open: bytes are dropped
+            if (w < 0) {
+                stop_logging((int)w);
+                is_open = false;
+            }
         }
 
         const TickType_t now = xTaskGetTickCount();
         if (is_open && now - last_sync >= pdMS_TO_TICKS(SYNC_MS)) {
-            (void)lfs_file_sync(&lfs, &file);
+            const int err = lfs_file_sync(&lfs, &file);
+            if (err < 0) {
+                stop_logging(err);
+                is_open = false;
+            }
             last_sync = now;
         }
     }

@@ -116,6 +116,13 @@ void cmd_rm(const char *file, const char *rest);
  */
 void cmd_write(const char *file, const char *text);
 
+/**
+ * @brief "ferase": erases the whole chip with one Chip Erase command (w25q_erase_chip()),
+ *        after the user types "yes". Unmounts littlefs first; run "format" after.
+ *        Takes 40 s typical, up to 200 s. Refused in usb mode.
+ */
+void cmd_ferase(void);
+
 /*****************************************************************************/
 /* Logging                                                                   */
 /*****************************************************************************/

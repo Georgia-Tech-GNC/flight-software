@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "globals.h"
+#include "telemetry_task.h"
 #include "cpt9091a.h"
 #include "mfc.h"
 #include "user_time.h"
@@ -15,13 +16,13 @@ volatile bool rgb_led_enabled = false;
 
 lsm6dsv_config_t lsm6dsv_config = LSM6DSV_DEFAULT_CONFIG;
 
-static void init_failed(char* reason) {
+static void init_failed(const char *reason) {
     uint16_t reason_len = (uint16_t)strlen(reason);
     if (rgb_led_enabled) { rgb_led_set(&rgb_led, 255, 0, 0); }
     while (true) {
         WITH_UART(debug,
             HAL_UART_Transmit(uart, (uint8_t*)"INITIALIZATION FAILED: ", 23, HAL_MAX_DELAY);
-            HAL_UART_Transmit(uart, (uint8_t*)reason, reason_len, HAL_MAX_DELAY);
+            HAL_UART_Transmit(uart, (const uint8_t *)reason, reason_len, HAL_MAX_DELAY);
         );
         delay_ms(250);
     }
@@ -67,6 +68,8 @@ static void init(void) {
         npf_snprintf(error_msg, 256, "ADIS initialization failed with error code: %x\r\n", ADIS_ERROR_CODE); 
         init_failed(error_msg); 
     }
+    const char *can_err = telemetry_can_init();
+    if (can_err != NULL) { init_failed(can_err); }
 
     lfs_start();
 
@@ -76,6 +79,7 @@ static void init(void) {
     vTaskResume(master_task_handle);
     vTaskResume(logger_task_handle);
     vTaskResume(console_task_handle);
+    vTaskResume(telemetry_task_handle);
 #endif
 }
 

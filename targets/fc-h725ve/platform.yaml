@@ -39,6 +39,8 @@ ospi:
   - hal_ospi_id: hospi1
     devices:
       w25q: {}
+can:
+  hal_can_id: hfdcan1
 servo_config:
   min_pulse_width_us: 800
   max_pulse_width_us: 2190

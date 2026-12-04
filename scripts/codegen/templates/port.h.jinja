@@ -115,7 +115,8 @@ extern TIM_HandleTypeDef {{ platform.user_timebase.hal_timer_high_id }};
 #define user_timebase_low {{ platform.user_timebase.hal_timer_low_id }}
 #define user_timebase_high {{ platform.user_timebase.hal_timer_high_id }}
 
-
+extern FDCAN_HandleTypeDef hfdcan1;
+#define mfc_can {{ platform.can.hal_can_id }}
 
 {% for bus in platform.uart %}
 extern UART_HandleTypeDef {{ bus.hal_uart_id }};

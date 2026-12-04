@@ -14,6 +14,7 @@ set(CORE_SOURCES
     src/packet_encode.c
     src/protocol.c
     src/crc_hash.c
+    src/telemetry_task.c
     src/console/console_task.c
     src/console/console.c
     src/console/cmd.c

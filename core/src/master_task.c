@@ -11,7 +11,8 @@
 #include "rolling_window.h"
 #include "colors.h"
 #include "protocol.h"
-#include "packet_encode.c"
+#include "packet_encode.h"
+#include "telemetry_task.h"
 
 const TickType_t MASTER_FREQUENCY = pdMS_TO_TICKS(3);
 
@@ -173,7 +174,7 @@ void master_task(void *_params) {
     memset(&state_estimate.acceleration, 0, sizeof(vector3_t));
     memset(&state_estimate.velocity, 0, sizeof(vector3_t));
     memset(&state_estimate.position, 0, sizeof(vector3_t));
-
+    
     adis_start_transfer();
     uint32_t adis_invalid_packet_counter = 0;
     
@@ -253,10 +254,13 @@ void master_task(void *_params) {
             };
             uint8_t payload_buffer[27], packet_buffer[32];
             RocketState_encode(&rocket_state, payload_buffer);
-            generate_packet(packet_buffer, 27, packet_buffer, ROCKETSTATE_MSG_ID);
-            // TODO: send the packet in packet_buffer
+            generate_packet(payload_buffer, 27, packet_buffer, ROCKETSTATE_MSG_ID);
+            // Only whole packets: a partial write would be dropped by the telemetry task anyway
+            if (xStreamBufferSpacesAvailable(telemetry_tx_buffer_handle) >= sizeof packet_buffer) {
+                xStreamBufferSend(telemetry_tx_buffer_handle, packet_buffer, sizeof packet_buffer, 0);
+            }
         }
-        
+
         vTaskDelayUntil(&next_loop_time, MASTER_FREQUENCY);
     }
 }

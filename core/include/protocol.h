@@ -67,6 +67,8 @@ int get_command_uuid(uint8_t* packet);
 
 /**
  * Checks whether the given packet is a command packet, verifies it, and generates a return acknowledge packet.
+ * Verifying changes the packet in place (verify_packet), so do not verify it again afterwards;
+ * is_command_packet and get_command_uuid still work on it.
  *
  * @param packet           original command packet
  * @param packet_size      original command packet's packet size (must be seven)

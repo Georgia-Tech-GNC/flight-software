@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 #include "crc_hash.h"
+#include "packet_encode.h"
 
 /**
  * Iterates through the inputted array and replaces all zeroes.
@@ -16,16 +17,16 @@
  * It is guaranteed that the last replaced 0 will point to one after the end of the array
  * @return the index of the last modified byte.
  */
-int cobs_encode(uint8_t *data_to_encode, const uint8_t data_size) {
+static int cobs_encode(uint8_t *data_to_encode, const uint8_t data_size) {
     if (data_size == 0) return 0;
     int last_stuffed_byte = 0;
     data_to_encode[0] = data_size;
 
     for (int i = 1; i < data_size; i++) {
         if (data_to_encode[i] == 0x00) { // Add to internal linked list
-            data_to_encode[last_stuffed_byte] = i - last_stuffed_byte;
+            data_to_encode[last_stuffed_byte] = (uint8_t)(i - last_stuffed_byte);
             last_stuffed_byte = i;
-            data_to_encode[i] = data_size - i;
+            data_to_encode[i] = (uint8_t)(data_size - i);
         }
     }
 

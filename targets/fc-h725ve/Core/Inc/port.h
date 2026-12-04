@@ -123,7 +123,8 @@ extern TIM_HandleTypeDef htim8;
 #define user_timebase_low htim2
 #define user_timebase_high htim8
 
-
+extern FDCAN_HandleTypeDef hfdcan1;
+#define mfc_can hfdcan1
 
 
 extern UART_HandleTypeDef huart7;

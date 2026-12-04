@@ -19,6 +19,7 @@ extern TaskHandle_t init_task_handle;
 extern TaskHandle_t master_task_handle;
 extern TaskHandle_t logger_task_handle;
 extern TaskHandle_t console_task_handle;
+extern TaskHandle_t telemetry_task_handle;
 
 extern MessageBufferHandle_t adis_rcv_buffer_handle;
 

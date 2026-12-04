@@ -26,6 +26,11 @@
 #define ADIS_BURST32_CHECKSUM_START 2U
 #define ADIS_BURST32_CHECKSUM_END 32U
 
+#define ADIS_GLOB_CMD_REG         0x68U
+#define ADIS_GLOB_CMD_SW_RESET    0x80U
+#define ADIS_SW_RESET_TIME_MS     300U
+#define ADIS_FLUSH_WORDS          16U
+
 #define ADIS_GYRO32_SCALE_DPS (1.0f / 655360.0f)
 #define ADIS_ACCEL32_SCALE_MPS2 (1.0f / 5351254.0f)
 
@@ -178,13 +183,36 @@ void adis16500_data_ready_callback() {
     }
 }
 
+/** Clocks out ADIS_FLUSH_WORDS words of 0x0000 */
+static bool adis_flush_spi(void) {
+    uint8_t zeros[2] = {0x00U, 0x00U};
+    for (uint32_t i = 0; i < ADIS_FLUSH_WORDS; i++) {
+        HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_RESET);
+        delay_us(3);
+        const HAL_StatusTypeDef status = HAL_SPI_Transmit(adis16500.spi_handle, zeros, 2, ADIS_SPI_TIMEOUT_MS);
+        HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
+        delay_us(ADIS_STALL_TIME_US);
+        if (status != HAL_OK) { return false; }
+    }
+    return true;
+}
+
+/** Perform software reset */
+static bool adis_software_reset(void) {
+    if (!adis_write_reg(ADIS_GLOB_CMD_REG, ADIS_GLOB_CMD_SW_RESET, 0)) {
+        return false;
+    }
+    delay_ms(ADIS_SW_RESET_TIME_MS);
+    return true;
+}
+
 bool adis_init(SPI_HandleTypeDef *spi_handle, uint16_t cs_pin, GPIO_TypeDef *cs_pin_port, MessageBufferHandle_t msg_buffer) {
-    HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
-    delay_ms(50);
-    HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_RESET);
-    delay_ms(50);
-    HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
-    delay_us(10);
+    // HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
+    // delay_ms(50);
+    // HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_RESET);
+    // delay_ms(50);
+    // HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
+    // delay_us(10);
 
     adis16500.spi_handle = spi_handle;
     adis16500.cs_pin = cs_pin;
@@ -192,8 +220,12 @@ bool adis_init(SPI_HandleTypeDef *spi_handle, uint16_t cs_pin, GPIO_TypeDef *cs_
     adis_message_buffer = msg_buffer;
 
     if (adis16500.spi_handle == NULL || adis16500.cs_pin_port == NULL || msg_buffer == NULL) { return false; }
+    HAL_GPIO_WritePin(adis16500.cs_pin_port, adis16500.cs_pin, GPIO_PIN_SET);
     delay_ms(350);
     
+    if (!adis_flush_spi())      { return false; }
+    if (!adis_software_reset()) { return false; }
+
     uint16_t prod_id; 
     if (!adis_read_reg(ADIS_PROD_ID_REG, &prod_id) || prod_id != ADIS16500_PROD_ID) { 
         return false; 
@@ -210,6 +242,3 @@ bool adis_init(SPI_HandleTypeDef *spi_handle, uint16_t cs_pin, GPIO_TypeDef *cs_
 
     return true;
 }
-
-
-

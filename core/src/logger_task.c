@@ -135,3 +135,14 @@ void logger_task(void *params)
         }
     }
 }
+
+int64_t get_free_lfs_space() {
+    if (!lfs_mounted) { return -1; }
+    const lfs_ssize_t used = lfs_fs_size(&lfs);
+    if (used < 0) { return -1; }
+
+    const unsigned int used_blocks = (unsigned int) used;
+    unsigned int total_blocks = lfs_cfg.block_count;
+    if (used_blocks > total_blocks) { return 0; }
+    return (int64_t)(total_blocks - used_blocks) * lfs_cfg.block_size;
+}

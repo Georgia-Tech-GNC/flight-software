@@ -67,8 +67,6 @@ int get_command_uuid(uint8_t* packet);
 
 /**
  * Checks whether the given packet is a command packet, verifies it, and generates a return acknowledge packet.
- * Verifying changes the packet in place (verify_packet), so do not verify it again afterwards;
- * is_command_packet and get_command_uuid still work on it.
  *
  * @param packet           original command packet
  * @param packet_size      original command packet's packet size (must be seven)
@@ -110,12 +108,13 @@ struct RocketState {
 	float accel_z;
 	uint8_t pyro_status_1;
 	uint8_t pyro_status_2;
+	int64_t free_space;
 	uint8_t state;
 	int64_t timestamp;
 };
 #define ROCKETSTATE_MSG_ID 10
-#define ROCKETSTATE_SIZE 47
-#define ROCKETSTATE_NUM_VALUES 12
+#define ROCKETSTATE_SIZE 55
+#define ROCKETSTATE_NUM_VALUES 13
 #ifdef INCLUDE_PROTOCOL_SQL_MACROS
 	#define ROCKETSTATE_SQL_TABLE_GEN "CREATE TABLE RocketState ( " \
 	"time_since_launch int, " \
@@ -128,11 +127,12 @@ struct RocketState {
 	"accel_z real, " \
 	"pyro_status_1 int, " \
 	"pyro_status_2 int, " \
+	"free_space int, " \
 	"state int, " \
 	"time bigint PRIMARY KEY);"
 	#define ROCKETSTATE_SQL_GET_MOST_RECENT "SELECT * FROM RocketState WHERE time = (SELECT MAX(time) FROM RocketState);"
 	#define ROCKETSTATE_SQL_ADD_ENTRY(buffer, data) sprintf(buffer, \
-		"INSERT INTO ROCKETSTATE VALUES ('%d', '%.10E', '%.10E', '%.10E', '%.10E', '%.10E', '%.10E', '%.10E', '%d', '%d', '%d', '%ld');", \
+		"INSERT INTO ROCKETSTATE VALUES ('%d', '%.10E', '%.10E', '%.10E', '%.10E', '%.10E', '%.10E', '%.10E', '%d', '%d', '%d', '%d', '%ld');", \
 		(data)->time_since_launch, \
 		(data)->altitude, \
 		(data)->omega_x, \
@@ -143,10 +143,11 @@ struct RocketState {
 		(data)->accel_z, \
 		(data)->pyro_status_1, \
 		(data)->pyro_status_2, \
+		(data)->free_space, \
 		(data)->state, \
 		(data)->timestamp); 
 	#define ROCKETSTATE_API_PATH "/api/data/RocketState"
-	#define ROCKETSTATE_SQL_SELECT_TO_JSON(sql_row_values) "{ %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\"}", \
+	#define ROCKETSTATE_SQL_SELECT_TO_JSON(sql_row_values) "{ %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\", %m: \"%s\"}", \
 		MG_ESC("time_since_launch"), sql_row_values[0], \
 		MG_ESC("altitude"), sql_row_values[1], \
 		MG_ESC("omega_x"), sql_row_values[2], \
@@ -157,19 +158,20 @@ struct RocketState {
 		MG_ESC("accel_z"), sql_row_values[7], \
 		MG_ESC("pyro_status_1"), sql_row_values[8], \
 		MG_ESC("pyro_status_2"), sql_row_values[9], \
-		MG_ESC("state"), sql_row_values[10], \
-		MG_ESC("timestamp"), sql_row_values[11]
+		MG_ESC("free_space"), sql_row_values[10], \
+		MG_ESC("state"), sql_row_values[11], \
+		MG_ESC("timestamp"), sql_row_values[12]
 #endif
 
 /**
  * Serializes the data.
- * Output must have a length of at least 47 bytes.
+ * Output must have a length of at least 55 bytes.
  */
 void RocketState_encode(struct RocketState *input, uint8_t *output);
 
 /**
  * Deserializes the data.
- * Input must have a length of at least 47 bytes.
+ * Input must have a length of at least 55 bytes.
  */
 void RocketState_decode(uint8_t *input, struct RocketState *output);
 
@@ -186,7 +188,7 @@ int get_msg_size(int message_id);
 bool is_data_send_msg(int message_id);
 
 #ifdef INCLUDE_PROTOCOL_SQL_MACROS
-	#define MAX_SQL_WRITE_CMD_SIZE 267
+	#define MAX_SQL_WRITE_CMD_SIZE 282
 
 	#define ALL_SQL_TABLE_CREATE_COMMANDS ROCKETSTATE_SQL_TABLE_GEN
 

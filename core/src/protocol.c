@@ -16,25 +16,14 @@
 //****************************************************************************************************
 //****************************************************************************************************
 
-/* Byte index of a 7-byte command packet, COBS-decoded: a byte that was 0
- * holds a COBS pointer instead, and is then on the pointer chain that starts
- * at byte 2. Packet layout: 0x00, message id, COBS, size, command id,
- * command counter, CRC. */
-static uint8_t command_packet_byte(const uint8_t *packet, size_t index) {
-	for (size_t i = 2; i < 6 && packet[i] != 0; i += packet[i]) {
-		if (i == index) return 0;
-	}
-	return packet[index];
-}
-
 int is_command_packet(uint8_t* packet, size_t packet_size) {
 	if (packet_size != 7) return -1; // Incorrect size
 	if (packet[1] != COMMAND_MSG_ID) return -1; // Incorrect command id
-	return command_packet_byte(packet, 4);
+	return packet[3];
 }
 
 int get_command_uuid(uint8_t* packet) {
-	return command_packet_byte(packet, 5);
+	return packet[4];
 }
 
 int generate_ack_packet(uint8_t *packet, size_t packet_size, uint8_t *generated_packet) {
@@ -50,8 +39,8 @@ int generate_ack_packet(uint8_t *packet, size_t packet_size, uint8_t *generated_
     return -3;
   }
   uint8_t payload[2];
-  payload[0] = (uint8_t) command_id; // command id
-  payload[1] = (uint8_t) get_command_uuid(packet); // command uuid
+  payload[0] = command_id; // command id
+  payload[1] = get_command_uuid(packet); // command uuid
   int written = generate_packet(payload, 2, generated_packet, COMMAND_ACK_MSG_ID);
   if (written != 7) {
     return -4;
@@ -121,8 +110,9 @@ void RocketState_encode(struct RocketState *input, uint8_t *output) {
 		memcpy(output + 32, &input->accel_z, 4);
 		memcpy(output + 36, &input->pyro_status_1, 1);
 		memcpy(output + 37, &input->pyro_status_2, 1);
-		memcpy(output + 38, &input->state, 1);
-		memcpy(output + 39, &input->timestamp, 8);
+		memcpy(output + 38, &input->free_space, 8);
+		memcpy(output + 46, &input->state, 1);
+		memcpy(output + 47, &input->timestamp, 8);
 
 }
 
@@ -137,8 +127,9 @@ void RocketState_decode(uint8_t *input, struct RocketState *output) {
 		memcpy(&output->accel_z, input + 32, 4);
 		memcpy(&output->pyro_status_1, input + 36, 1);
 		memcpy(&output->pyro_status_2, input + 37, 1);
-		memcpy(&output->state, input + 38, 1);
-		memcpy(&output->timestamp, input + 39, 8);
+		memcpy(&output->free_space, input + 38, 8);
+		memcpy(&output->state, input + 46, 1);
+		memcpy(&output->timestamp, input + 47, 8);
 
 }
 

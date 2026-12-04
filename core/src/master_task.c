@@ -131,15 +131,22 @@ static void log_fsm_data(float yaw_cmd, float pitch_cmd) {
 }
 
 static void log_adis_packet(const adis_burst_read_t* adis_packet) {
-    uint8_t data[sizeof(adis_burst_read_t) + 1];
+    uint8_t data[35];
     data[0] = ADIS_LOG_DATA;
-    memcpy(data + 1, adis_packet, sizeof(adis_burst_read_t));
-    logger_write(data, sizeof(adis_burst_read_t) + 1);
+    memcpy(data + 1, &adis_packet->accel_x, sizeof(float));
+    memcpy(data + 5, &adis_packet->accel_y, sizeof(float));
+    memcpy(data + 9, &adis_packet->accel_z, sizeof(float));
+    memcpy(data + 13, &adis_packet->gyro_x, sizeof(float));
+    memcpy(data + 17, &adis_packet->gyro_y, sizeof(float));
+    memcpy(data + 21, &adis_packet->gyro_z, sizeof(float));
+    memcpy(data + 25, &adis_packet->imu_status, sizeof(uint16_t));
+    memcpy(data + 27, &adis_packet->time, sizeof(uint64_t));
+    logger_write(data, 35);
 }
 
 static void log_lps25hbtr_data(float alt) {
     uint64_t ts = get_us_time();
-    static const size_t packet_size = sizeof(LPS25HBTR_ALTITUDE_DATA) + sizeof(float) + sizeof(uint64_t);
+    static const size_t packet_size = sizeof(log_type_t) + sizeof(float) + sizeof(uint64_t);
     uint8_t data[packet_size];
     data[0] = LPS25HBTR_ALTITUDE_DATA;
     memcpy(&data[1], &alt, sizeof(float));
@@ -161,7 +168,7 @@ rolling_window_t rlsm_t = {.data = lsm_time, .head = 0, .max_size = 100, .size =
 */
 
 // One LSM6DSV FIFO sample: gyro (rad/s), accel (m/s^2), sensor timestamp (s)
-static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i) {
+static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i, bool no_write) {
     static const size_t packet_size = 1 + 7*sizeof(float);
     uint8_t data[packet_size];
     data[0] = LSM6DSV_LOG_DATA;
@@ -175,18 +182,18 @@ static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i) {
     rolling_window_push(&rlsm_ay, raw->accel_mps2[i][1]);
     rolling_window_push(&rlsm_az, raw->accel_mps2[i][2]);
     rolling_window_push(&rlsm_t, raw->timestamp[i]); */
-    logger_write(data, packet_size);
+    if (!no_write) { logger_write(data, packet_size); }
 }
 
 // Reads everything in the LSM6DSV FIFO and logs each sample, oldest first.
-static void log_lsm6dsv_fifo(void) {
+static void log_lsm6dsv_fifo(bool no_write) {
     static lsm6dsv_raw_samples_t raw;   // ~1.8 KB, too big for the stack
-    if (!lsm6dsv_read_fifo_bulk(&lsm6dsv, &raw)) { return; }
+    if (!lsm6dsv_read_fifo(&lsm6dsv, &raw)) { return; }
     uint16_t n = raw.gyro_count;
     if (raw.accel_count < n) { n = raw.accel_count; }
     if (raw.timestamp_count < n) { n = raw.timestamp_count; }
     for (uint16_t i = 0; i < n; i++) {
-        log_lsm6dsv_sample(&raw, i);
+        log_lsm6dsv_sample(&raw, i, no_write);
     }
 }
 
@@ -263,12 +270,13 @@ void master_task(void *_params) {
         if (cur_time - prev_alt_read_time >= alt_read_period) {
             float alt = (float)lps25hbtr_get_altitude(&lps25hbtr_data);
             rolling_window_push(&roll_alt, alt);
-            log_lps25hbtr_data(alt);
+            
+            if (fsm_state != GROUND || (master_tick % 64) == 0) { log_lps25hbtr_data(alt); }
 
             prev_alt_read_time = cur_time;
         }
 
-        log_lsm6dsv_fifo();
+        log_lsm6dsv_fifo(fsm_state != GROUND && (master_tick % 64) != 0);
 
         uint8_t recv_cmd;
         while (xStreamBufferReceive(telemetry_cmd_buffer_handle, &recv_cmd, 1, 0) == 1) {
@@ -290,8 +298,8 @@ void master_task(void *_params) {
         // TODO: run controller
         servo_set_pos(&servo_pitch, 0.0f);
         servo_set_pos(&servo_yaw, 0.0f);
-        log_fsm_data(0.0f, 0.0f);
-
+        if (fsm_state != GROUND || (master_tick % 64) == 0) { log_fsm_data(0.0f, 0.0f); }
+        
         /*if (master_tick % 100 == 0) {
             char buff[256];
             //vector3_t euler; quaternion_to_euler(state_estimate.orientation, euler);
@@ -322,9 +330,10 @@ void master_task(void *_params) {
                 .pyro_status_1 = mfc_pyro1_status(),
                 .pyro_status_2 = mfc_pyro2_status(),
                 .state = fsm_state,
+                .free_space = get_free_lfs_space(),
                 .timestamp = (int64_t)get_us_time()
             };
-            uint8_t payload_buffer[47], packet_buffer[53];
+            uint8_t payload_buffer[55], packet_buffer[63];
             RocketState_encode(&rocket_state, payload_buffer);
             generate_packet(payload_buffer, 47, packet_buffer, ROCKETSTATE_MSG_ID);
             // Only whole packets: a partial write would be dropped by the telemetry task anyway

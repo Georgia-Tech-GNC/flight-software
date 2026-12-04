@@ -18,6 +18,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /** RAM between the tasks and the flash: 16 KB = 200 ms at 400 Hz x 204 B. */
 #define LOGGER_BUFFER_SIZE 16384u
@@ -52,5 +53,9 @@ void logger_pause(void);
 
 /** @brief Reopens log.bin (once littlefs is mounted) and logs again. */
 void logger_resume(void);
+
+/** Get an estimate of the number of unused bytes of the flash chip */
+int64_t get_free_lfs_space() ;
+
 
 #endif /* LOGGER_TASK_H */

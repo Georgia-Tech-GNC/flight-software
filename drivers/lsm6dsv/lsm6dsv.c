@@ -51,7 +51,7 @@
 #define FIFO_CTRL3_BDR_GY_SHIFT 4U
 #define ODR_7_5_HZ 7.5f
 #define FIFO_WORD_BYTES 7U
-#define FIFO_MAX_WORDS 511U
+#define FIFO_MAX_WORDS 32U
 
 #define I2C_TIMEOUT_MS 10U
 #define I2C_BUSY_RETRIES 10U
@@ -104,7 +104,7 @@ static uint16_t bus_address(const lsm6dsv_t *dev) {
 }
 
 bool lsm6dsv_read_regs(const lsm6dsv_t *dev, uint8_t reg, uint8_t *data, size_t len) {
-    if (len == 0U || len > MAX_BURST) {
+    if (len == 0U) {
         return false;
     }
     HAL_StatusTypeDef status;
@@ -112,7 +112,7 @@ bool lsm6dsv_read_regs(const lsm6dsv_t *dev, uint8_t reg, uint8_t *data, size_t 
         WITH_I2C(lsm6dsv, 
             status = HAL_I2C_Mem_Read(i2c, bus_address(dev), reg, I2C_MEMADD_SIZE_8BIT, data,
                                                     (uint16_t) len, I2C_TIMEOUT_MS);
-        );
+        ); 
         if (status != HAL_BUSY) {
             return status == HAL_OK;
         }
@@ -295,7 +295,7 @@ static void store_raw_sample_single(float sample[], uint16_t *count, const uint8
 
 static void decode_fifo_word(const lsm6dsv_t *dev, const uint8_t word[FIFO_WORD_BYTES], lsm6dsv_raw_samples_t *raw) {
     const uint8_t *data = &word[1];
-
+    
     switch (word[0] >> FIFO_TAG_SHIFT) {
     case FIFO_TAG_GYRO_NC:
         store_raw_sample(raw->gyro_rads, &raw->gyro_count, data, dev->gyro_rads_per_lsb, &raw->dropped);
@@ -316,6 +316,7 @@ bool lsm6dsv_read_fifo_bulk(const lsm6dsv_t *dev, lsm6dsv_raw_samples_t *raw) {
 
     raw->gyro_count = 0;
     raw->accel_count = 0;
+    raw->timestamp_count = 0;
     raw->dropped = false;
     raw->overrun = false;
 
@@ -329,12 +330,15 @@ bool lsm6dsv_read_fifo_bulk(const lsm6dsv_t *dev, lsm6dsv_raw_samples_t *raw) {
         count = FIFO_MAX_WORDS;
     }
 
-    uint8_t word[FIFO_WORD_BYTES * count];
-    memset(word, 0, FIFO_WORD_BYTES * count);
-    if (!lsm6dsv_read_regs(dev, REG_FIFO_DATA_OUT_TAG, word, FIFO_WORD_BYTES * count)) { return false; }
+    static uint8_t word[FIFO_WORD_BYTES * FIFO_MAX_WORDS] = {0};
+    if (!lsm6dsv_read_regs(dev, REG_FIFO_DATA_OUT_TAG, word, FIFO_WORD_BYTES * count)) { 
+        return false;
+    }
+
     for (uint16_t i = 0; i < count; i++) {
         decode_fifo_word(dev, &word[FIFO_WORD_BYTES * i], raw);
     }
+
     return true;
 }
 
@@ -356,6 +360,7 @@ bool lsm6dsv_read_fifo(const lsm6dsv_t *dev, lsm6dsv_raw_samples_t *raw) {
     if (count > FIFO_MAX_WORDS) {
         count = FIFO_MAX_WORDS;
     }
+
 
     for (uint16_t i = 0; i < count; i++) {
         uint8_t word[FIFO_WORD_BYTES] = {0};

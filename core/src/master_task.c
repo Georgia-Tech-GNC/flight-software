@@ -147,7 +147,7 @@ static void log_lps25hbtr_data(float alt) {
     logger_write(data, packet_size);
 }
 
-float lsm_time_buff[100];
+/* float lsm_time_buff[100];
 rolling_window_t lsm_read_time = { .data = lsm_time_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0};
 
 float lsm_ax[100], lsm_ay[100], lsm_az[100], lsm_wx[100], lsm_wy[100], lsm_wz[100], lsm_time[100];
@@ -158,6 +158,7 @@ rolling_window_t rlsm_wx = { .data = lsm_wx, .head = 0, .max_size = 100, .size =
 rolling_window_t rlsm_wy = { .data = lsm_wy, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
 rolling_window_t rlsm_wz = { .data = lsm_wz, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
 rolling_window_t rlsm_t = {.data = lsm_time, .head = 0, .max_size = 100, .size = 0, .sum = 0};
+*/
 
 // One LSM6DSV FIFO sample: gyro (rad/s), accel (m/s^2), sensor timestamp (s)
 static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i) {
@@ -167,19 +168,18 @@ static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i) {
     memcpy(&data[1], raw->gyro_rads[i], 3*sizeof(float));
     memcpy(&data[13], raw->accel_mps2[i], 3*sizeof(float));
     memcpy(&data[25], &raw->timestamp[i], sizeof(float));
-    rolling_window_push(&rlsm_wx, raw->gyro_rads[i][0]);
+    /*rolling_window_push(&rlsm_wx, raw->gyro_rads[i][0]);
     rolling_window_push(&rlsm_wy, raw->gyro_rads[i][1]);
     rolling_window_push(&rlsm_wz, raw->gyro_rads[i][2]);
     rolling_window_push(&rlsm_ax, raw->accel_mps2[i][0]);
     rolling_window_push(&rlsm_ay, raw->accel_mps2[i][1]);
     rolling_window_push(&rlsm_az, raw->accel_mps2[i][2]);
-    rolling_window_push(&rlsm_t, raw->timestamp[i]);
+    rolling_window_push(&rlsm_t, raw->timestamp[i]); */
     logger_write(data, packet_size);
 }
 
 // Reads everything in the LSM6DSV FIFO and logs each sample, oldest first.
 static void log_lsm6dsv_fifo(void) {
-    uint64_t start_time = get_us_time();
     static lsm6dsv_raw_samples_t raw;   // ~1.8 KB, too big for the stack
     if (!lsm6dsv_read_fifo_bulk(&lsm6dsv, &raw)) { return; }
     uint16_t n = raw.gyro_count;
@@ -188,8 +188,6 @@ static void log_lsm6dsv_fifo(void) {
     for (uint16_t i = 0; i < n; i++) {
         log_lsm6dsv_sample(&raw, i);
     }
-    uint64_t end_time = get_us_time() - start_time;
-    rolling_window_push(&lsm_read_time, (float)end_time);
 }
 
 float yaw_buff[2000], pitch_buff[2000], roll_buff[2000];
@@ -227,6 +225,8 @@ void master_task(void *_params) {
     lps25hbtr_set_reference(&lps25hbtr_data);
 
     for (uint32_t master_tick = 0;; master_tick++) {
+        //uint64_t start_time = get_us_time();
+
         adis_burst_read_t adis_reading;
         size_t xReceivedBytes;
         while (
@@ -292,7 +292,7 @@ void master_task(void *_params) {
         servo_set_pos(&servo_yaw, 0.0f);
         log_fsm_data(0.0f, 0.0f);
 
-        if (master_tick % 100 == 0) {
+        /*if (master_tick % 100 == 0) {
             char buff[256];
             //vector3_t euler; quaternion_to_euler(state_estimate.orientation, euler);
             uint16_t sz = (uint16_t)npf_snprintf(
@@ -307,7 +307,7 @@ void master_task(void *_params) {
                 rolling_window_mean(&rlsm_t) 
             );
             WITH_UART(debug, HAL_UART_Transmit(uart, (uint8_t*)buff, sz, HAL_MAX_DELAY));
-        }
+        }*/
 
         if (master_tick % 64 == 0) {
             struct RocketState rocket_state = {
@@ -332,6 +332,9 @@ void master_task(void *_params) {
                 xStreamBufferSend(telemetry_tx_buffer_handle, packet_buffer, sizeof packet_buffer, 0);
             }
         }
+
+        //uint64_t end_time = get_us_time();
+        //rolling_window_push(&lsm_read_time, (float) (end_time - start_time));
 
         vTaskDelayUntil(&next_loop_time, MASTER_FREQUENCY);
     }

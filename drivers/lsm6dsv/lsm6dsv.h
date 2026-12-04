@@ -55,9 +55,9 @@ typedef struct {
 } lsm6dsv_config_t;
 
 #define LSM6DSV_DEFAULT_CONFIG {              \
-        .accel_odr = LSM6DSV_ODR_960_HZ,      \
+        .accel_odr = LSM6DSV_ODR_480_HZ,      \
         .accel_fs = LSM6DSV_ACCEL_FS_16G,     \
-        .gyro_odr = LSM6DSV_ODR_960_HZ,       \
+        .gyro_odr = LSM6DSV_ODR_480_HZ,       \
         .gyro_fs = LSM6DSV_GYRO_FS_2000DPS,   \
         .batch_raw = true,                    \
     }

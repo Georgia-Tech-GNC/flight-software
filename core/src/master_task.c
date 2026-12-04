@@ -91,9 +91,7 @@ static void step_fsm(float accel, float alt) {
     }
     
     switch (fsm_state) {
-        case GROUND: 
-            if (get_us_time() > 10'000'000) { set_fsm_state(ARMED); }
-            break;
+        case GROUND: break;
         case ARMED: 
             if (accel > 0) {
                 set_fsm_state(ASCENT);
@@ -149,6 +147,18 @@ static void log_lps25hbtr_data(float alt) {
     logger_write(data, packet_size);
 }
 
+float lsm_time_buff[100];
+rolling_window_t lsm_read_time = { .data = lsm_time_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0};
+
+float lsm_ax[100], lsm_ay[100], lsm_az[100], lsm_wx[100], lsm_wy[100], lsm_wz[100], lsm_time[100];
+rolling_window_t rlsm_ax = { .data = lsm_ax, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
+rolling_window_t rlsm_ay = { .data = lsm_ay, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
+rolling_window_t rlsm_az = { .data = lsm_az, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
+rolling_window_t rlsm_wx = { .data = lsm_wx, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
+rolling_window_t rlsm_wy = { .data = lsm_wy, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
+rolling_window_t rlsm_wz = { .data = lsm_wz, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
+rolling_window_t rlsm_t = {.data = lsm_time, .head = 0, .max_size = 100, .size = 0, .sum = 0};
+
 // One LSM6DSV FIFO sample: gyro (rad/s), accel (m/s^2), sensor timestamp (s)
 static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i) {
     static const size_t packet_size = 1 + 7*sizeof(float);
@@ -157,19 +167,29 @@ static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i) {
     memcpy(&data[1], raw->gyro_rads[i], 3*sizeof(float));
     memcpy(&data[13], raw->accel_mps2[i], 3*sizeof(float));
     memcpy(&data[25], &raw->timestamp[i], sizeof(float));
+    rolling_window_push(&rlsm_wx, raw->gyro_rads[i][0]);
+    rolling_window_push(&rlsm_wy, raw->gyro_rads[i][1]);
+    rolling_window_push(&rlsm_wz, raw->gyro_rads[i][2]);
+    rolling_window_push(&rlsm_ax, raw->accel_mps2[i][0]);
+    rolling_window_push(&rlsm_ay, raw->accel_mps2[i][1]);
+    rolling_window_push(&rlsm_az, raw->accel_mps2[i][2]);
+    rolling_window_push(&rlsm_t, raw->timestamp[i]);
     logger_write(data, packet_size);
 }
 
 // Reads everything in the LSM6DSV FIFO and logs each sample, oldest first.
 static void log_lsm6dsv_fifo(void) {
+    uint64_t start_time = get_us_time();
     static lsm6dsv_raw_samples_t raw;   // ~1.8 KB, too big for the stack
-    if (!lsm6dsv_read_fifo(&lsm6dsv, &raw)) { return; }
+    if (!lsm6dsv_read_fifo_bulk(&lsm6dsv, &raw)) { return; }
     uint16_t n = raw.gyro_count;
     if (raw.accel_count < n) { n = raw.accel_count; }
     if (raw.timestamp_count < n) { n = raw.timestamp_count; }
     for (uint16_t i = 0; i < n; i++) {
         log_lsm6dsv_sample(&raw, i);
     }
+    uint64_t end_time = get_us_time() - start_time;
+    rolling_window_push(&lsm_read_time, (float)end_time);
 }
 
 float yaw_buff[2000], pitch_buff[2000], roll_buff[2000];
@@ -272,18 +292,22 @@ void master_task(void *_params) {
         servo_set_pos(&servo_yaw, 0.0f);
         log_fsm_data(0.0f, 0.0f);
 
-        /*if (master_tick % 100 == 0) {
+        if (master_tick % 100 == 0) {
             char buff[256];
-            vector3_t euler; quaternion_to_euler(state_estimate.orientation, euler);
+            //vector3_t euler; quaternion_to_euler(state_estimate.orientation, euler);
             uint16_t sz = (uint16_t)npf_snprintf(
-                buff, 256, "STATE: %f %f | %f %f %f | %f %f %f | %d\r\n",
-                rolling_window_mean(&roll_accel),
-                rolling_window_mean(&roll_alt),
-                state_estimate.position[0], state_estimate.position[1], state_estimate.position[2],
-                euler[0], euler[1], euler[2], fsm_state
+                buff, 256, "STATE: %f | %f %f %f | %f %f %f | %f\r\n",
+                rolling_window_mean(&lsm_read_time),
+                rolling_window_mean(&rlsm_ax), 
+                rolling_window_mean(&rlsm_ay), 
+                rolling_window_mean(&rlsm_az), 
+                rolling_window_mean(&rlsm_wx), 
+                rolling_window_mean(&rlsm_wy), 
+                rolling_window_mean(&rlsm_wz),
+                rolling_window_mean(&rlsm_t) 
             );
             WITH_UART(debug, HAL_UART_Transmit(uart, (uint8_t*)buff, sz, HAL_MAX_DELAY));
-        }*/
+        }
 
         if (master_tick % 64 == 0) {
             struct RocketState rocket_state = {

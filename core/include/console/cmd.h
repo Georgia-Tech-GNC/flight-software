@@ -59,8 +59,12 @@ void cmd_fdump(const char *addr_arg, const char *len_arg);
 /* littlefs                                                                  */
 /*****************************************************************************/
 
-/** @brief "ls": lists the files in the root directory and the blocks used. */
-void cmd_ls(void);
+/**
+ * @brief "ls [dir]": lists a folder (the root by default) and the blocks used.
+ * @param path  Folder to list, empty for the root.
+ * @param rest  Must be empty.
+ */
+void cmd_ls(const char *path, const char *rest);
 
 /** @brief "format": erases the filesystem (all files) and mounts a new empty one. */
 void cmd_format(void);
@@ -117,6 +121,29 @@ void cmd_rm(const char *file, const char *rest);
 void cmd_write(const char *file, const char *text);
 
 /**
+ * @brief "mkdir <dir>": creates a folder; its parent must exist.
+ * @param dir   Path of the new folder.
+ * @param rest  Must be empty.
+ */
+void cmd_mkdir(const char *dir, const char *rest);
+
+/**
+ * @brief "mv <src> <dest>": renames or moves a file or folder (no data copied).
+ *        An existing dest file is replaced; an existing dest folder must be empty.
+ * @param src   Current path.
+ * @param dest  New path (one word).
+ */
+void cmd_mv(const char *src, const char *dest);
+
+/**
+ * @brief "xxd <file> [len]": prints the first len bytes of a file (default 256)
+ *        in xxd format. For binary files like log.bin, where read prints garbage.
+ * @param file     Path of the file.
+ * @param len_arg  Bytes to show, decimal or 0x hex (empty: 256).
+ */
+void cmd_xxd(const char *file, const char *len_arg);
+
+/**
  * @brief "ferase": erases the whole chip with one Chip Erase command (w25q_erase_chip()),
  *        after the user types "yes". Unmounts littlefs first; run "format" after.
  *        Takes 40 s typical, up to 200 s. Refused in usb mode.
@@ -156,6 +183,13 @@ void cmd_logbin(const char *freq_arg, const char *time_arg);
 
 /** @brief "fhelp": lists every command with what it does. */
 void cmd_fhelp(void);
+
+/**
+ * @brief "logstat": prints the logger's state (logging, paused or stopped), the
+ *        bytes written this session, dropped writes, log.bin's size and the room
+ *        left on the flash before the logger stops.
+ */
+void cmd_logstat(void);
 
 /** @brief "exit": closes the console and resumes the logger. */
 void cmd_exit(void);

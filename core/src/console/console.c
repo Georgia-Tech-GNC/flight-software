@@ -4,7 +4,8 @@
  *          line into a command and its arguments. See console.h.
  *
  * To add a command: write it in cmd.c, declare it in cmd.h, and add one line
- * to commands[] (no arguments) or arg_commands[] (with arguments) below.
+ * to commands[] (no arguments) or arg_commands[] (with arguments) below,
+ * with the group fhelp lists it under.
  */
 
 #include "console.h"
@@ -64,61 +65,91 @@ void console_progress_bar(uint32_t done, uint32_t total)
 /***** Command tables *****/
 /*****************************/
 
+// fhelp prints the commands grouped, in this order
+enum { G_FILES, G_FLASH, G_ERASE, G_USB, G_LOG, G_TEST, G_CONSOLE, G_COUNT };
+static const char *const group_names[G_COUNT] = {
+  "FILES", "FLASH CHIP", "ERASE (destroys data)", "USB DRIVE", "LOGGER", "TESTS", "CONSOLE",
+};
+
 // Commands without arguments: the whole line is the name
 static const struct {
+  uint8_t group;
   const char *name;
   void (*run)(void);
   const char *what;
 } commands[] = {
-  // USB drive
-  { "usbon",     cmd_usbon,     "unmount littlefs and give the flash to the laptop (read-only)" },
-  { "usboff",    cmd_usboff,    "take the flash back from the laptop and mount littlefs" },
-  // raw flash: ftest writes straight to the last sector of the chip
-  { "ftest",     cmd_ftest,     "raw: write a string, read it back every way" },
-  { "fscan",     cmd_fscan,     "read only: list every block that is not blank" },
-  // littlefs
-  { "ls",        cmd_ls,        "list files" },
-  { "format",    cmd_format,    "erase the filesystem and start empty" },
-  { "mount",     cmd_mount,     "mount the filesystem on the chip (never formats)" },
-  { "unmount",   cmd_unmount,   "let go of the filesystem" },
-  { "lfsstress", cmd_lfsstress, "256 KB in 64 B writes: speed + data check" },
-  { "lfsprep",   cmd_lfsprep,   "pre-erase: erase every free block that isn't blank" },
-  { "post",      cmd_post,      "self-test: flash id, read modes, littlefs, file" },
-  { "fhelp",     cmd_fhelp,     "this list" },
-  { "ferase",    cmd_ferase,    "erase the WHOLE chip (asks first), then run format" },
-  { "exit",      cmd_exit,      "close the console and go back to logging" },
+  { G_FILES,   "mount",     cmd_mount,     "mount the filesystem (never formats)" },
+  { G_FILES,   "unmount",   cmd_unmount,   "let go of the filesystem" },
+  { G_FLASH,   "fscan",     cmd_fscan,     "list every block that is not blank" },
+  { G_FLASH,   "lfsprep",   cmd_lfsprep,   "pre-erase the free blocks that aren't blank" },
+  { G_ERASE,   "format",    cmd_format,    "erase the filesystem and start empty" },
+  { G_ERASE,   "ferase",    cmd_ferase,    "erase the whole chip, then format (asks)" },
+  { G_USB,     "usbon",     cmd_usbon,     "give the flash to the laptop (read-only)" },
+  { G_USB,     "usboff",    cmd_usboff,    "take the flash back and mount it" },
+  { G_LOG,     "logstat",   cmd_logstat,   "logger state, log.bin size, room left" },
+  { G_TEST,    "post",      cmd_post,      "self-test: id, read modes, littlefs, file" },
+  { G_TEST,    "ftest",     cmd_ftest,     "raw write/read of the last sector" },
+  { G_TEST,    "lfsstress", cmd_lfsstress, "256 KB in 64 B writes: speed + check" },
+  { G_CONSOLE, "fhelp",     cmd_fhelp,     "this list" },
+  { G_CONSOLE, "exit",      cmd_exit,      "close the console and resume logging" },
 };
 #define NUM_COMMANDS (sizeof commands / sizeof commands[0])
 
 // Commands with arguments: "name arg rest". arg is the first word after the
 // name, rest is everything after that (may contain spaces, or be empty).
 static const struct {
+  uint8_t group;
   const char *name;
   void (*run)(const char *arg, const char *rest);
   const char *usage;
   const char *what;
 } arg_commands[] = {
-  { "read",   cmd_read,   "read <file>",             "print a file" },
-  { "cp",     cmd_cp,     "cp <src> <dest>",         "copy a file" },
-  { "rm",     cmd_rm,     "rm <file>",               "delete a file (asks first)" },
-  { "write",  cmd_write,  "write <file> <text>",     "replace a file with text" },
-  { "logcsv", cmd_logcsv, "logcsv <logfreq> <time>", "append 50 floats per line to data.csv, logfreq Hz for time s" },
-  { "fdump",  cmd_fdump,  "fdump [addr] [len]",      "raw hex dump of the chip (all of it by default), blank lines skipped" },
-  { "logbin", cmd_logbin, "logbin <logfreq> <time>", "sampler task + 16 KB buffer: 50 floats per sample to data.bin" },
+  { G_FILES, "ls",     cmd_ls,     "ls [dir]",                "list a folder (root by default) and blocks used" },
+  { G_FILES, "read",   cmd_read,   "read <file>",             "print a file" },
+  { G_FILES, "xxd",    cmd_xxd,    "xxd <file> [len]",        "hex dump of a file (first 256 B by default)" },
+  { G_FILES, "write",  cmd_write,  "write <file> <text>",     "replace a file with text" },
+  { G_FILES, "cp",     cmd_cp,     "cp <src> <dest>",         "copy a file" },
+  { G_FILES, "mv",     cmd_mv,     "mv <src> <dest>",         "rename or move a file or folder" },
+  { G_FILES, "rm",     cmd_rm,     "rm <file>",               "delete a file (asks)" },
+  { G_FILES, "mkdir",  cmd_mkdir,  "mkdir <dir>",             "create a folder" },
+  { G_FLASH, "fdump",  cmd_fdump,  "fdump [addr] [len]",      "hex dump of the raw chip" },
+  { G_TEST,  "logcsv", cmd_logcsv, "logcsv <logfreq> <time>", "50 floats per line to data.csv" },
+  { G_TEST,  "logbin", cmd_logbin, "logbin <logfreq> <time>", "50 floats per sample to data.bin" },
 };
 #define NUM_ARG_COMMANDS (sizeof arg_commands / sizeof arg_commands[0])
 
-void console_print_help(void)
+#define ANSI_BOLD  "\x1b[1m"
+#define HELP_RULE  "  ----------------------------------------------------------------------\r\n"
+
+/** One row: the command in cyan, padded to a column, then what it does */
+static void help_row(const char *name, const char *what)
 {
   char msg[128];
-  for (size_t i = 0; i < NUM_COMMANDS; i++) {
-    snprintf(msg, sizeof msg, "  %-24s %s\r\n", commands[i].name, commands[i].what);
+  snprintf(msg, sizeof msg, "    " ANSI_FG "%-25s" ANSI_RESET "%s\r\n", CYAN, name, what);
+  uart_print(msg);
+}
+
+void console_print_help(void)
+{
+  char msg[96];
+  uart_print("\r\n" HELP_RULE "  " ANSI_BOLD "W25Q FLASH CONSOLE" ANSI_RESET "\r\n" HELP_RULE);
+
+  for (uint8_t g = 0; g < G_COUNT; g++) {
+    if (g == G_ERASE) {
+      snprintf(msg, sizeof msg, "\r\n  " ANSI_BOLD ANSI_FG "%s" ANSI_RESET "\r\n", RED, group_names[g]);
+    } else {
+      snprintf(msg, sizeof msg, "\r\n  " ANSI_BOLD ANSI_FG "%s" ANSI_RESET "\r\n", GOLD, group_names[g]);
+    }
     uart_print(msg);
+    for (size_t i = 0; i < NUM_COMMANDS; i++) {
+      if (commands[i].group == g) { help_row(commands[i].name, commands[i].what); }
+    }
+    for (size_t i = 0; i < NUM_ARG_COMMANDS; i++) {
+      if (arg_commands[i].group == g) { help_row(arg_commands[i].usage, arg_commands[i].what); }
+    }
   }
-  for (size_t i = 0; i < NUM_ARG_COMMANDS; i++) {
-    snprintf(msg, sizeof msg, "  %-24s %s\r\n", arg_commands[i].usage, arg_commands[i].what);
-    uart_print(msg);
-  }
+
+  uart_print("\r\n" HELP_RULE "  <x> required   [x] optional   numbers: decimal or 0x hex\r\n" HELP_RULE "\r\n");
 }
 
 /*****************************/

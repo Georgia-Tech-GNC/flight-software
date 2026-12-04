@@ -18,6 +18,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /** RAM between the tasks and the flash: 16 KB = 200 ms at 400 Hz x 204 B. */
 #define LOGGER_BUFFER_SIZE 16384u
@@ -27,6 +28,19 @@
 
 /** Name of the log file. */
 #define LOGGER_FILE "log.bin"
+
+/** Blocks left free when the logger stops on a nearly full chip (room for the final sync and close). */
+#define LOGGER_RESERVE_BLOCKS 32u
+
+/** Snapshot of the logger */
+typedef struct {
+    bool     paused;         // paused by the console
+    bool     stopped;        // stopped on a write error or a nearly full chip, until logger_resume()
+    bool     is_open;        // log.bin is open
+    uint32_t bytes_written;  // bytes written since log.bin was last opened
+    uint32_t dropped;        // write calls refused
+    uint32_t queued;         // bytes in the buffer, not written yet
+} logger_status_t;
 
 /** @brief Creates the stream buffer. Call once before vTaskStartScheduler(). */
 void logger_init(void);
@@ -52,5 +66,8 @@ void logger_pause(void);
 
 /** @brief Reopens log.bin (once littlefs is mounted) and logs again. */
 void logger_resume(void);
+
+/** @brief Fills *out with the logger's current state. */
+void logger_status(logger_status_t *out);
 
 #endif /* LOGGER_TASK_H */

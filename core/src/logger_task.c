@@ -20,7 +20,7 @@
 #define CHUNK_SIZE      4096u   // most bytes written to the file at once
 #define SYNC_MS         1000u   // a power cut loses at most this much
 #define BLOCK_BYTES     4096u   // one littlefs block = one flash sector
-#define RESERVE_BLOCKS  32u     // stop this many blocks before full; give room for final sync/close when chip is full
+#define RESERVE_BLOCKS  LOGGER_RESERVE_BLOCKS   // stop this many blocks before full; give room for final sync/close when chip is full
 
 /* Stream buffer; storage needs one extra byte (FreeRTOS rule) */
 static StaticStreamBuffer_t sb_struct;
@@ -38,11 +38,12 @@ static uint8_t                chunk[CHUNK_SIZE];
 
 /* Logger state */
 static struct {
-    /* Shared with the console (logger_pause / logger_resume) */
+    /* Shared with the console */
     volatile bool started;    // logger task has run at least once
     volatile bool paused;
     volatile bool paused_ack;
-    volatile bool stopped;    // logger has stopped; a write failed maybe have happened (chip full)
+    volatile bool stopped;     // logger has stopped; a write failed maybe have happened (chip full)
+    volatile uint32_t dropped; // write calls refused: the buffer was full
 
     /* Logger task only */
     lfs_file_t file;
@@ -70,6 +71,9 @@ bool logger_write(const void *data, size_t len)
         if (xStreamBufferSpacesAvailable(sb) >= len) {
             ok = xStreamBufferSend(sb, data, len, 0) == len;
         }
+        if (!ok) {
+            logger.dropped++;
+        }
         xSemaphoreGive(write_mutex);
     }
     return ok;
@@ -91,6 +95,16 @@ void logger_resume(void)
 {
     logger.paused = false;
     logger.stopped = false;
+}
+
+void logger_status(logger_status_t *out)
+{
+    out->paused        = logger.paused;
+    out->stopped       = logger.stopped;
+    out->is_open       = logger.is_open;
+    out->bytes_written = logger.bytes_written;
+    out->dropped       = logger.dropped;
+    out->queued        = (uint32_t)xStreamBufferBytesAvailable(sb);
 }
 
 /** Close the file and stop writing until logger_resume() */

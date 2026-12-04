@@ -4,9 +4,9 @@
  *          functions; each one prints its own result on the UART.
  *
  * Groups: USB drive (usbon, usboff), raw flash (ftest, fscan), littlefs (ls,
- * format, mount, unmount, lfsstress, lfsprep, post), files (read, cp, rm, write),
- * logging (logcsv, logbin) and fhelp. The littlefs commands use the filesystem
- * mounted by lfs_start() (lfs_app.c). All of them run in the console task.
+ * format, mount, unmount, lfsstress, lfsprep, post), files (read, xxd, cp, mv,
+ * rm, write, mkdir), logging (logcsv, logbin, logstat) and fhelp. The littlefs
+ * commands use the filesystem mounted by lfs_start() (lfs_app.c). All of them run in the console task.
  */
 
 
@@ -25,6 +25,7 @@
 #include "console.h"
 #include "console_task.h"
 #include "lfs_app.h"
+#include "logger_task.h"
 #include "port.h"
 #include "usb_msc.h"
 
@@ -224,8 +225,8 @@ static int parse_num(const char *s, uint32_t *out)
   return 0;
 }
 
-/** Formats 16 bytes as one xxd line: "00001000: 6865 6c6c ...  hello..." */
-static size_t hex_line(char *out, uint32_t addr, const uint8_t *p)
+/** Formats n bytes (1 to 16) as one xxd line: "00001000: 6865 6c6c ...  hello..." */
+static size_t hex_line(char *out, uint32_t addr, const uint8_t *p, uint32_t n)
 {
   static const char hex[] = "0123456789abcdef";
   size_t k = (size_t)snprintf(out, 12, "%08lx:", (unsigned long)addr);
@@ -233,12 +234,12 @@ static size_t hex_line(char *out, uint32_t addr, const uint8_t *p)
     if ((i & 1u) == 0u) {
       out[k++] = ' ';
     }
-    out[k++] = hex[p[i] >> 4];
-    out[k++] = hex[p[i] & 0x0Fu];
+    out[k++] = (i < n) ? hex[p[i] >> 4] : ' ';     // short last line: pad so the text column lines up
+    out[k++] = (i < n) ? hex[p[i] & 0x0Fu] : ' ';
   }
   out[k++] = ' ';
   out[k++] = ' ';
-  for (uint32_t i = 0; i < 16u; i++) {
+  for (uint32_t i = 0; i < n; i++) {
     out[k++] = (p[i] >= 0x20u && p[i] <= 0x7Eu) ? (char)p[i] : '.';
   }
   out[k++] = '\r';
@@ -296,7 +297,7 @@ void cmd_fdump(const char *addr_arg, const char *len_arg)
           ff++;
         }
         if (ff < 16u) {                            // not blank: print it
-          hex_line(line, pos + i, &buf[i]);
+          hex_line(line, pos + i, &buf[i], 16u);
           uart_print(line);
           printed++;
         } else {
@@ -317,17 +318,23 @@ void cmd_fdump(const char *addr_arg, const char *len_arg)
 /***** littlefs *****/
 /***************************/
 
-// "ls": lists the files in the root directory with their sizes
-void cmd_ls(void)
+// "ls [dir]": lists a folder (the root by default) with the file sizes
+void cmd_ls(const char *path, const char *rest)
 {
   char msg[96];
   lfs_dir_t dir;
   struct lfs_info info;
 
   if (!lfs_mounted) { uart_print("lfs not mounted\r\n"); return; }
+  if (rest[0] != '\0') { uart_print("usage: ls [dir]\r\n"); return; }
+  if (path[0] == '\0') {
+    path = "/";   // no folder typed: the root
+  }
 
-  int err = lfs_dir_open(&lfs, &dir, "/");
-  if (err != 0) { lfs_report("open /", err); return; }
+  int err = lfs_dir_open(&lfs, &dir, path);
+  if (err == LFS_ERR_NOENT)  { uart_print("no such folder\r\n"); return; }
+  if (err == LFS_ERR_NOTDIR) { uart_print("not a folder\r\n"); return; }
+  if (err != 0) { lfs_report("open folder", err); return; }
 
   while ((err = lfs_dir_read(&lfs, &dir, &info)) > 0) {   // > 0 means one entry was read
     if (strcmp(info.name, ".") == 0 || strcmp(info.name, "..") == 0) {
@@ -679,6 +686,89 @@ void cmd_write(const char *file, const char *text)
   if (err != 0) { lfs_report("write", err); return; }
 
   snprintf(msg, sizeof msg, "wrote %lu bytes to %s\r\n", (unsigned long)(len + 1u), file);
+  uart_print(msg);
+}
+
+// "mkdir <dir>": creates a folder (its parent must exist)
+void cmd_mkdir(const char *dir, const char *rest)
+{
+  char msg[96];
+
+  if (!lfs_mounted) { uart_print("lfs not mounted\r\n"); return; }
+  if (dir[0] == '\0' || rest[0] != '\0') { uart_print("usage: mkdir <dir>\r\n"); return; }
+
+  const int err = lfs_mkdir(&lfs, dir);
+  if (err == LFS_ERR_EXIST) { uart_print("already exists\r\n"); return; }
+  if (err == LFS_ERR_NOENT) { uart_print("parent folder doesn't exist\r\n"); return; }
+  if (err != 0) { lfs_report("mkdir", err); return; }
+
+  snprintf(msg, sizeof msg, "created %s/\r\n", dir);
+  uart_print(msg);
+}
+
+// "mv <src> <dest>": renames or moves a file or folder. No data is copied.
+// An existing dest file is replaced; an existing dest folder must be empty.
+void cmd_mv(const char *src, const char *dest)
+{
+  char msg[128];
+
+  if (!lfs_mounted) { uart_print("lfs not mounted\r\n"); return; }
+  if (src[0] == '\0' || dest[0] == '\0' || strchr(dest, ' ') != NULL) {
+    uart_print("usage: mv <src> <dest>\r\n");
+    return;
+  }
+
+  const int err = lfs_rename(&lfs, src, dest);
+  if (err == LFS_ERR_NOENT)    { uart_print("no such file, or dest's folder doesn't exist\r\n"); return; }
+  if (err == LFS_ERR_NOTEMPTY) { uart_print("dest is a folder that isn't empty\r\n"); return; }
+  if (err == LFS_ERR_ISDIR || err == LFS_ERR_NOTDIR) { uart_print("can't replace a file with a folder or the other way round\r\n"); return; }
+  if (err != 0) { lfs_report("mv", err); return; }
+
+  snprintf(msg, sizeof msg, "%s -> %s\r\n", src, dest);
+  uart_print(msg);
+}
+
+#define XXD_DEFAULT_LEN 256u   // bytes shown when no length is typed
+
+// "xxd <file> [len]": prints the first len bytes of a file in xxd format
+void cmd_xxd(const char *file, const char *len_arg)
+{
+  static uint8_t buf[256];
+  static char line[96];
+  char msg[64];
+  lfs_file_t f;
+  uint32_t len = XXD_DEFAULT_LEN;
+
+  if (!lfs_mounted) { uart_print("lfs not mounted\r\n"); return; }
+  if (file[0] == '\0' || (len_arg[0] != '\0' && parse_num(len_arg, &len) != 0)) {
+    uart_print("usage: xxd <file> [len]   (len: decimal or 0x hex, default 256)\r\n");
+    return;
+  }
+
+  int err = lfs_app_open(&f, file, LFS_O_RDONLY);
+  if (err == LFS_ERR_NOENT) { uart_print("no such file\r\n"); return; }
+  if (err != 0) { lfs_report("open", err); return; }
+
+  const lfs_soff_t size = lfs_file_size(&lfs, &f);
+  uint32_t pos = 0;
+  lfs_ssize_t n = 0;
+  while (pos < len) {
+    const uint32_t want = (len - pos) < sizeof buf ? (len - pos) : (uint32_t)sizeof buf;
+    n = lfs_file_read(&lfs, &f, buf, want);
+    if (n <= 0) {
+      break;   // end of the file, or an error
+    }
+    for (uint32_t i = 0; i < (uint32_t)n; i += 16u) {
+      const uint32_t k = ((uint32_t)n - i) < 16u ? ((uint32_t)n - i) : 16u;
+      hex_line(line, pos + i, &buf[i], k);
+      uart_print(line);
+    }
+    pos += (uint32_t)n;
+  }
+  lfs_app_close(&f);
+  if (n < 0) { lfs_report("read", (int)n); return; }
+
+  snprintf(msg, sizeof msg, "(%lu of %ld bytes)\r\n", (unsigned long)pos, (long)size);
   uart_print(msg);
 }
 
@@ -1067,6 +1157,46 @@ void cmd_logbin(const char *freq_arg, const char *time_arg)
 /***************************/
 /***** Console *****/
 /***************************/
+
+// "logstat": the logger's state, log.bin's size and the room left on the flash
+void cmd_logstat(void)
+{
+  char msg[112];
+  logger_status_t s;
+  logger_status(&s);
+
+  const char *state = s.stopped ? "stopped (write error or flash nearly full; exit restarts it)"
+                    : s.paused  ? "paused (console open)"
+                    : s.is_open ? "logging"
+                    :             "waiting for littlefs";
+  snprintf(msg, sizeof msg, "logger:   %s\r\n", state);
+  uart_print(msg);
+  snprintf(msg, sizeof msg, "session:  %lu bytes written since " LOGGER_FILE " was last opened\r\n",
+           (unsigned long)s.bytes_written);
+  uart_print(msg);
+  snprintf(msg, sizeof msg, "buffer:   %lu bytes queued, %lu writes dropped (buffer full)\r\n",
+           (unsigned long)s.queued, (unsigned long)s.dropped);
+  uart_print(msg);
+
+  if (!lfs_mounted) { uart_print("lfs not mounted: no file or space info\r\n"); return; }
+
+  struct lfs_info info;
+  const int err = lfs_stat(&lfs, LOGGER_FILE, &info);
+  if (err == 0) {
+    snprintf(msg, sizeof msg, LOGGER_FILE ":  %lu bytes\r\n", (unsigned long)info.size);
+  } else {
+    snprintf(msg, sizeof msg, LOGGER_FILE ":  not created yet\r\n");
+  }
+  uart_print(msg);
+
+  const lfs_ssize_t used = lfs_fs_size(&lfs);
+  if (used < 0) { lfs_report("counting used blocks", (int)used); return; }
+  const uint32_t free_blocks = (uint32_t)lfs_cfg.block_count - (uint32_t)used;
+  const uint32_t room = (free_blocks > LOGGER_RESERVE_BLOCKS) ? free_blocks - LOGGER_RESERVE_BLOCKS : 0u;
+  snprintf(msg, sizeof msg, "flash:    %ld of %lu blocks used, room to log ~%lu KB\r\n",
+           (long)used, (unsigned long)lfs_cfg.block_count, (unsigned long)room * (lfs_cfg.block_size / 1024u));
+  uart_print(msg);
+}
 
 // "fhelp": lists every command (the tables are in console.c)
 void cmd_fhelp(void)

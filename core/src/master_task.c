@@ -30,10 +30,10 @@ state_estimate_t state_estimate;
 static void set_fsm_state(fsm_state_t new_state) {    
     if (new_state == ASCENT) { launch_time = xTaskGetTickCount(); }
 
-    if (new_state == ARMED) {
-        cpt9091a_play_square(1, 2000);
+    if (new_state == PYRO) {
+        cpt9091a_play_square(1, 4000);
     } else {
-        cpt9091a_play_square(0, 2000);
+        cpt9091a_play_square(0, 4000);
     }
     
     if (new_state == PYRO) { 
@@ -77,7 +77,14 @@ static TickType_t get_ticks_since_pyro_deploy() {
     return xTaskGetTickCount() - pyro_time;
 }
 
-static void step_fsm(float accel) {
+static float max_alt = 0;
+static uint16_t num_valid_deploy_readings = 0;
+
+static void step_fsm(float accel, float alt) {
+    if (alt > max_alt) {
+        max_alt = alt;
+    }
+    
     switch (fsm_state) {
         case GROUND: 
             if (get_us_time() > 10'000'000) { set_fsm_state(ARMED); }
@@ -88,7 +95,11 @@ static void step_fsm(float accel) {
             }
             break;
         case ASCENT:
-            if (get_ticks_since_launch() >= pdMS_TO_TICKS(16000)) {
+            if (get_ticks_since_launch() >= pdMS_TO_TICKS(8000) && alt < max_alt - 1) {
+                num_valid_deploy_readings++;
+            }
+        
+            if (num_valid_deploy_readings >= 60) {
                 set_fsm_state(PYRO);
             }
             break;
@@ -141,8 +152,8 @@ rolling_window_t roll_roll = { .data = roll_buff, .head = 0, .max_size = 2000, .
 float accel_buff[100];
 rolling_window_t roll_accel = { .data = accel_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
 
-float alt_buff[6];
-rolling_window_t roll_alt = { .data = alt_buff, .head = 0, .max_size = 6, .size = 0, .sum = 0 };
+float alt_buff[12];
+rolling_window_t roll_alt = { .data = alt_buff, .head = 0, .max_size = 12, .size = 0, .sum = 0 };
 
 TickType_t prev_alt_read_time = 0;
 const TickType_t alt_read_period = 40; // 25Hz
@@ -162,6 +173,8 @@ void master_task(void *_params) {
 
     adis_start_transfer();
     uint32_t adis_invalid_packet_counter = 0;
+    
+    lps25hbtr_set_reference(&lps25hbtr_data);
 
     for (uint32_t master_tick = 0;; master_tick++) {
         adis_burst_read_t adis_reading;
@@ -204,7 +217,7 @@ void master_task(void *_params) {
         }
 
         // TODO: read telemetry data to decide when to leave armed state
-        step_fsm(rolling_window_mean(&roll_accel));
+        step_fsm(rolling_window_mean(&roll_accel), rolling_window_mean(&roll_alt));
 
 
         // TODO: run controller
@@ -216,8 +229,9 @@ void master_task(void *_params) {
             char buff[256];
             vector3_t euler; quaternion_to_euler(state_estimate.orientation, euler);
             uint16_t sz = (uint16_t)npf_snprintf(
-                buff, 256, "STATE: %f | %f %f %f | %f %f %f | %d\r\n",
+                buff, 256, "STATE: %f %f | %f %f %f | %f %f %f | %d\r\n",
                 rolling_window_mean(&roll_accel),
+                rolling_window_mean(&roll_alt),
                 state_estimate.position[0], state_estimate.position[1], state_estimate.position[2],
                 euler[0], euler[1], euler[2], fsm_state
             );

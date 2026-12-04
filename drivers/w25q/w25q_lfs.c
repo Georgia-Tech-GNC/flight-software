@@ -235,8 +235,9 @@ static int prepare_locked(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
     }
 
     for (lfs_block_t b = 0; b < s_block_count; b++) {
+        console_progress_bar(b + 1u, s_block_count);
         if ((used[b >> 3] >> (b & 7u)) & 1u) {
-            set_erased(b, 0);   // in use, never touched here
+            set_erased(b, 0);   // in use so don't touch
             r.in_use++;
             continue;
         }
@@ -267,8 +268,6 @@ static int prepare_locked(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
 }
 
 int w25q_lfs_prepare(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
-    // Held for the whole scan: no littlefs write can change a block between
-    // "free and blank" here and the erase map being set
     int err = w25q_lfs_lock();
     if (err == LFS_ERR_OK) {
         err = prepare_locked(lfs, erase_dirty, out);
@@ -276,3 +275,4 @@ int w25q_lfs_prepare(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
     }
     return err;
 }
+

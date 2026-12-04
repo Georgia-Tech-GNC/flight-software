@@ -36,6 +36,30 @@ void uart_write(const void *data, size_t len)
   );
 }
 
+/** Draws "[green bar][grey rest]  X%" on one line, redrawn in place. Prints a newline at done == total */
+void console_progress_bar(uint32_t done, uint32_t total)
+{
+  const uint32_t step = (done * BAR_WIDTH) / total;
+  const uint32_t prev = (done == 0u) ? UINT32_MAX : ((done - 1u) * BAR_WIDTH) / total;
+  if (step == prev && done != total) {
+    return;   // the bar didn't grow since the last call: nothing to redraw
+  }
+
+  char line[160];
+  size_t n = (size_t)snprintf(line, sizeof line, "\r" ANSI_BG, GREEN);
+  for (uint32_t i = 0; i < step; i++)         { line[n++] = ' '; }
+  n += (size_t)snprintf(&line[n], sizeof line - n, ANSI_BG, CHARCOAL);
+  for (uint32_t i = step; i < BAR_WIDTH; i++) { line[n++] = ' '; }
+
+  const unsigned long pct = (unsigned long)((done * 100u) / total);
+  if (done == total) {
+    snprintf(&line[n], sizeof line - n, ANSI_RESET " " ANSI_FG "%3lu%%" ANSI_RESET "\r\n", GREEN, pct);
+  } else {
+    snprintf(&line[n], sizeof line - n, ANSI_RESET " " ANSI_FG "%3lu%%" ANSI_RESET, YELLOW, pct);
+  }
+  uart_print(line);
+}
+
 /*****************************/
 /***** Command tables *****/
 /*****************************/

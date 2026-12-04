@@ -61,7 +61,7 @@
 #define W25Q_LFS_CACHE_SIZE 4096u
 #endif
 
-/** What w25q_lfs_prepare() found, in blocks. */
+/** Information for lfs prepping (measured in blocks) */
 typedef struct {
     uint32_t in_use;   /* Blocks littlefs is using (left unchanged). */
     uint32_t blank;    /* Free blocks that were already all 0xFF. */

@@ -11,6 +11,13 @@
 #define CONSOLE_H
 
 #include <stddef.h>
+#include "colors.h"
+
+/* 24-bit ANSI colors; each takes a colors.h color as input */
+#define ANSI_BG    "\x1b[48;2;%d;%d;%dm"
+#define ANSI_FG    "\x1b[38;2;%d;%d;%dm"
+#define ANSI_RESET "\x1b[0m"
+#define BAR_WIDTH  30u
 
 /**
  * @brief  Sends a NUL-terminated string on the debug UART (WITH_UART(debug, ...)).
@@ -24,6 +31,9 @@ void uart_print(const char *s);
  * @param  len   Number of bytes, up to 65535. Blocking, 1 s timeout.
  */
 void uart_write(const void *data, size_t len);
+
+/** @brief Draws a colored progress bar on one line (redrawn in place; newline at done == total). */
+void console_progress_bar(uint32_t done, uint32_t total);
 
 /**
  * @brief  Runs one typed line, e.g. "ls" or "read notes.txt".

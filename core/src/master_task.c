@@ -17,7 +17,7 @@
 const TickType_t MASTER_FREQUENCY = pdMS_TO_TICKS(3);
 
 typedef enum FSMState : uint8_t {
-    GROUND, ARMED, ASCENT, PYRO, LANDED, EMERGENCY_STOP
+    GROUND = 0, ARMED = 1, ASCENT = 2, PYRO = 3, LANDED = 4, EMERGENCY_STOP = 5
 } fsm_state_t;
 
 typedef enum LogType : uint8_t {
@@ -153,8 +153,10 @@ rolling_window_t roll_yaw = { .data = yaw_buff, .head = 0, .max_size = 2000, .si
 rolling_window_t roll_pitch = { .data = pitch_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
 rolling_window_t roll_roll = { .data = roll_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
 
-float accel_buff[100];
-rolling_window_t roll_accel = { .data = accel_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
+float accel_x_buff[100], accel_y_buff[100], accel_z_buff[100];
+rolling_window_t roll_ax = { .data = accel_x_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0};
+rolling_window_t roll_ay = { .data = accel_y_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0};
+rolling_window_t roll_az = { .data = accel_z_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0};
 
 float alt_buff[12];
 rolling_window_t roll_alt = { .data = alt_buff, .head = 0, .max_size = 12, .size = 0, .sum = 0 };
@@ -189,21 +191,23 @@ void master_task(void *_params) {
         ) {
             if (!status_is_ok(adis_reading.imu_status)) { adis_invalid_packet_counter++; }
             else {
-                rolling_window_push(&roll_accel, -adis_reading.accel_y);
-                if (fsm_state == GROUND) {
-                    rolling_window_push(&roll_yaw, adis_reading.gyro_x);
-                    rolling_window_push(&roll_pitch, adis_reading.gyro_y);
-                    rolling_window_push(&roll_roll, adis_reading.gyro_z);
-                } else {
+                rolling_window_push(&roll_yaw, adis_reading.gyro_x);
+                rolling_window_push(&roll_pitch, adis_reading.gyro_y);
+                rolling_window_push(&roll_roll, adis_reading.gyro_z);
+                rolling_window_push(&roll_ax, -adis_reading.accel_x);
+                rolling_window_push(&roll_ay, -adis_reading.accel_y);
+                rolling_window_push(&roll_az, -adis_reading.accel_z);
+
+                if (fsm_state != GROUND) {
                     const vector3_t accel = {
                         adis_reading.accel_x,
                         adis_reading.accel_y,
                         adis_reading.accel_z
                     };
                     const vector3_t omega = {
-                        DEG2RAD(adis_reading.gyro_x),// - rolling_window_mean(&roll_yaw),
-                        DEG2RAD(adis_reading.gyro_y),// - rolling_window_mean(&roll_pitch),
-                        DEG2RAD(adis_reading.gyro_z)// - rolling_window_mean(&roll_roll)
+                        DEG2RAD(adis_reading.gyro_x), // - rolling_window_mean(&roll_yaw),
+                        DEG2RAD(adis_reading.gyro_y), // - rolling_window_mean(&roll_pitch),
+                        DEG2RAD(adis_reading.gyro_z)  // - rolling_window_mean(&roll_roll)
                     };
                     process_imu_packet(&state_estimate, &altitude_filter, accel, omega, adis_reading.time);
                     log_adis_packet(&adis_reading);
@@ -220,9 +224,22 @@ void master_task(void *_params) {
             prev_alt_read_time = cur_time;
         }
 
-        // TODO: read telemetry data to decide when to leave armed state
-        step_fsm(rolling_window_mean(&roll_accel), rolling_window_mean(&roll_alt));
-
+        uint8_t recv_cmd;
+        while (xStreamBufferReceive(telemetry_cmd_buffer_handle, &recv_cmd, 1, 0) == 1) {
+            switch (recv_cmd) {
+                case PING_ROCKET_COMMAND_ID: break; // NO-OP
+                case ARM_COMMAND_ID:
+                    if (fsm_state == GROUND) { set_fsm_state(ARMED); }
+                    break;
+                case DEPLOY_PYRO_COMMAND_ID:
+                    set_fsm_state(PYRO);
+                    break;
+                case ESTOP_COMMAND_ID:
+                    set_fsm_state(EMERGENCY_STOP);
+                    break;
+            } 
+        }
+        step_fsm(rolling_window_mean(&roll_ay), rolling_window_mean(&roll_alt));
 
         // TODO: run controller
         servo_set_pos(&servo_pitch, 0.0f);
@@ -246,15 +263,20 @@ void master_task(void *_params) {
             struct RocketState rocket_state = {
                 .time_since_launch = get_ticks_since_launch(),
                 .altitude = rolling_window_mean(&roll_alt),
-                .vertical_body_accel = rolling_window_mean(&roll_accel),
+                .accel_x = rolling_window_mean(&roll_ax),
+                .accel_y = rolling_window_mean(&roll_ay),
+                .accel_z = rolling_window_mean(&roll_az),
+                .omega_x = rolling_window_mean(&roll_yaw),
+                .omega_y = rolling_window_mean(&roll_pitch),
+                .omega_z = rolling_window_mean(&roll_roll),
                 .pyro_status_1 = mfc_pyro1_status(),
                 .pyro_status_2 = mfc_pyro2_status(),
                 .state = fsm_state,
                 .timestamp = (int64_t)get_us_time()
             };
-            uint8_t payload_buffer[27], packet_buffer[32];
+            uint8_t payload_buffer[47], packet_buffer[53];
             RocketState_encode(&rocket_state, payload_buffer);
-            generate_packet(payload_buffer, 27, packet_buffer, ROCKETSTATE_MSG_ID);
+            generate_packet(payload_buffer, 47, packet_buffer, ROCKETSTATE_MSG_ID);
             // Only whole packets: a partial write would be dropped by the telemetry task anyway
             if (xStreamBufferSpacesAvailable(telemetry_tx_buffer_handle) >= sizeof packet_buffer) {
                 xStreamBufferSend(telemetry_tx_buffer_handle, packet_buffer, sizeof packet_buffer, 0);

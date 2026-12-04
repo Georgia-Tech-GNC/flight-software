@@ -9,9 +9,10 @@ float rolling_window_push(rolling_window_t* window, float x) {
     window->data[window->head++] = x;
     if (window->head >= window->max_size) { window->head = 0; } 
 
-    return (float)(window->sum / (double)window->size);
+    return rolling_window_mean(window);
 }
 
 float rolling_window_mean(rolling_window_t* window) {
+    if (window->size == 0) { return 0.0f; }
     return (float)(window->sum / (double)window->size);
 }

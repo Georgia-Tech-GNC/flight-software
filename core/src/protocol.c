@@ -113,22 +113,32 @@ bool is_data_send_msg(int message_id) {
 void RocketState_encode(struct RocketState *input, uint8_t *output) {
 		memcpy(output + 0, &input->time_since_launch, 8);
 		memcpy(output + 8, &input->altitude, 4);
-		memcpy(output + 12, &input->vertical_body_accel, 4);
-		memcpy(output + 16, &input->pyro_status_1, 1);
-		memcpy(output + 17, &input->pyro_status_2, 1);
-		memcpy(output + 18, &input->state, 1);
-		memcpy(output + 19, &input->timestamp, 8);
+		memcpy(output + 12, &input->omega_x, 4);
+		memcpy(output + 16, &input->omega_y, 4);
+		memcpy(output + 20, &input->omega_z, 4);
+		memcpy(output + 24, &input->accel_x, 4);
+		memcpy(output + 28, &input->accel_y, 4);
+		memcpy(output + 32, &input->accel_z, 4);
+		memcpy(output + 36, &input->pyro_status_1, 1);
+		memcpy(output + 37, &input->pyro_status_2, 1);
+		memcpy(output + 38, &input->state, 1);
+		memcpy(output + 39, &input->timestamp, 8);
 
 }
 
 void RocketState_decode(uint8_t *input, struct RocketState *output) {
 		memcpy(&output->time_since_launch, input + 0, 8);
 		memcpy(&output->altitude, input + 8, 4);
-		memcpy(&output->vertical_body_accel, input + 12, 4);
-		memcpy(&output->pyro_status_1, input + 16, 1);
-		memcpy(&output->pyro_status_2, input + 17, 1);
-		memcpy(&output->state, input + 18, 1);
-		memcpy(&output->timestamp, input + 19, 8);
+		memcpy(&output->omega_x, input + 12, 4);
+		memcpy(&output->omega_y, input + 16, 4);
+		memcpy(&output->omega_z, input + 20, 4);
+		memcpy(&output->accel_x, input + 24, 4);
+		memcpy(&output->accel_y, input + 28, 4);
+		memcpy(&output->accel_z, input + 32, 4);
+		memcpy(&output->pyro_status_1, input + 36, 1);
+		memcpy(&output->pyro_status_2, input + 37, 1);
+		memcpy(&output->state, input + 38, 1);
+		memcpy(&output->timestamp, input + 39, 8);
 
 }
 

@@ -18,7 +18,7 @@ typedef enum FSMState : uint8_t {
 } fsm_state_t;
 
 typedef enum LogType : uint8_t {
-    FSM_LOG_DATA = 1, ADIS_LOG_DATA = 2
+    FSM_LOG_DATA = 1, ADIS_LOG_DATA = 2, LPS25HBTR_ALTITUDE_DATA = 3
 } log_type_t;
 
 static fsm_state_t fsm_state;
@@ -123,6 +123,16 @@ static void log_adis_packet(const adis_burst_read_t* adis_packet) {
     logger_write(data, sizeof(adis_burst_read_t) + 1);
 }
 
+static void log_lps25hbtr_data(float alt) {
+    uint64_t ts = get_us_time();
+    static const size_t packet_size = sizeof(LPS25HBTR_ALTITUDE_DATA) + sizeof(float) + sizeof(uint64_t);
+    uint8_t data[packet_size];
+    data[0] = LPS25HBTR_ALTITUDE_DATA;
+    memcpy(&data[1], &alt, sizeof(float));
+    memcpy(&data[5], &ts, sizeof(uint64_t));
+    logger_write(data, packet_size);
+}
+
 float yaw_buff[2000], pitch_buff[2000], roll_buff[2000];
 rolling_window_t roll_yaw = { .data = yaw_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
 rolling_window_t roll_pitch = { .data = pitch_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
@@ -130,6 +140,12 @@ rolling_window_t roll_roll = { .data = roll_buff, .head = 0, .max_size = 2000, .
 
 float accel_buff[100];
 rolling_window_t roll_accel = { .data = accel_buff, .head = 0, .max_size = 100, .size = 0, .sum = 0 }; 
+
+float alt_buff[6];
+rolling_window_t roll_alt = { .data = alt_buff, .head = 0, .max_size = 6, .size = 0, .sum = 0 };
+
+TickType_t prev_alt_read_time = 0;
+const TickType_t alt_read_period = 40; // 25Hz
 
 void master_task(void *_params) {
     UNUSED(_params);
@@ -177,7 +193,15 @@ void master_task(void *_params) {
                 }
             }
         } 
-        // process_barometer_packet(&state_estimate, &altitude_filter, (float)lps25hbtr_get_altitude(&lps25hbtr_data));
+
+        TickType_t cur_time = xTaskGetTickCount();
+        if (cur_time - prev_alt_read_time >= alt_read_period) {
+            float alt = (float)lps25hbtr_get_altitude(&lps25hbtr_data);
+            rolling_window_push(&roll_alt, alt);
+            log_lps25hbtr_data(alt);
+
+            prev_alt_read_time = cur_time;
+        }
 
         // TODO: read telemetry data to decide when to leave armed state
         step_fsm(rolling_window_mean(&roll_accel));

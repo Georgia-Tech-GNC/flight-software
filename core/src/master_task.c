@@ -21,7 +21,8 @@ typedef enum FSMState : uint8_t {
 } fsm_state_t;
 
 typedef enum LogType : uint8_t {
-    FSM_LOG_DATA = 1, ADIS_LOG_DATA = 2, LPS25HBTR_ALTITUDE_DATA = 3
+    FSM_LOG_DATA = 1, ADIS_LOG_DATA = 2, LPS25HBTR_ALTITUDE_DATA = 3,
+    LSM6DSV_LOG_DATA = 4
 } log_type_t;
 
 static fsm_state_t fsm_state;
@@ -148,6 +149,29 @@ static void log_lps25hbtr_data(float alt) {
     logger_write(data, packet_size);
 }
 
+// One LSM6DSV FIFO sample: gyro (rad/s), accel (m/s^2), sensor timestamp (s)
+static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i) {
+    static const size_t packet_size = 1 + 7*sizeof(float);
+    uint8_t data[packet_size];
+    data[0] = LSM6DSV_LOG_DATA;
+    memcpy(&data[1], raw->gyro_rads[i], 3*sizeof(float));
+    memcpy(&data[13], raw->accel_mps2[i], 3*sizeof(float));
+    memcpy(&data[25], &raw->timestamp[i], sizeof(float));
+    logger_write(data, packet_size);
+}
+
+// Reads everything in the LSM6DSV FIFO and logs each sample, oldest first.
+static void log_lsm6dsv_fifo(void) {
+    static lsm6dsv_raw_samples_t raw;   // ~1.8 KB, too big for the stack
+    if (!lsm6dsv_read_fifo(&lsm6dsv, &raw)) { return; }
+    uint16_t n = raw.gyro_count;
+    if (raw.accel_count < n) { n = raw.accel_count; }
+    if (raw.timestamp_count < n) { n = raw.timestamp_count; }
+    for (uint16_t i = 0; i < n; i++) {
+        log_lsm6dsv_sample(&raw, i);
+    }
+}
+
 float yaw_buff[2000], pitch_buff[2000], roll_buff[2000];
 rolling_window_t roll_yaw = { .data = yaw_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
 rolling_window_t roll_pitch = { .data = pitch_buff, .head = 0, .max_size = 2000, .size = 0, .sum = 0 }; 
@@ -223,6 +247,8 @@ void master_task(void *_params) {
 
             prev_alt_read_time = cur_time;
         }
+
+        log_lsm6dsv_fifo();
 
         uint8_t recv_cmd;
         while (xStreamBufferReceive(telemetry_cmd_buffer_handle, &recv_cmd, 1, 0) == 1) {

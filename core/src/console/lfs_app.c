@@ -112,7 +112,7 @@ void lfs_prepare_cmd(void)
 
   uart_print("checking free blocks, erasing the dirty ones...\r\n");
   const uint32_t t0 = HAL_GetTick();
-  const int err = w25q_lfs_prepare(&lfs, 1, &r);
+  const int err = w25q_lfs_prepare(&lfs, 1, &r, USE_CONSOLE_PROGRESS_BAR ? console_progress_bar : NULL);
   if (err != 0) { lfs_report("prepare", err); return; }
 
   snprintf(msg, sizeof msg, "pre-erase: %lu blocks in use, %lu already blank, %lu erased now (%lu ms)\r\n",

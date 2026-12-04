@@ -91,12 +91,15 @@ int w25q_lfs_init(struct lfs_config *cfg);
  * @param  erase_dirty  1: also erase the free blocks that are not blank
  *                      (45 ms each). 0: only count them.
  * @param[out] out      What was found; may be NULL.
+ * @param  progress     Called with done = 1 .. total as blocks are checked (e.g. to
+ *                      draw a progress bar); NULL for none.
  * @return 0, or a negative LFS_ERR_* code.
  * @note   Takes as long as reading the whole free space (seconds to a minute,
  *         depending on the OCTOSPI clock) plus 45 ms per dirty block. Run it
  *         before logging, not during: it holds the littlefs mutex the whole time.
  */
-int w25q_lfs_prepare(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out);
+int w25q_lfs_prepare(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out,
+                     void (*progress_logger)(uint32_t done, uint32_t total));
 
 /**
  * @brief  Takes the littlefs mutex (the one littlefs takes around every lfs_* call).

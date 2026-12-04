@@ -43,6 +43,14 @@
 #define LFS_APP_MAX_FILES 2
 #endif
 
+/**
+ * 1: lfsprep (and the pre-erase at boot) draws a progress bar on the console.
+ * 0: no bar, only the summary line.
+ */
+#ifndef USE_CONSOLE_PROGRESS_BAR
+#define USE_CONSOLE_PROGRESS_BAR 1
+#endif
+
 extern lfs_t lfs;                  /**< The filesystem. Valid while lfs_mounted is 1. */
 extern struct lfs_config lfs_cfg;  /**< Filled in by lfs_app_init(). */
 extern int lfs_mounted;            /**< 1 while the filesystem is mounted. */

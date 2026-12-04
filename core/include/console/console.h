@@ -11,6 +11,7 @@
 #define CONSOLE_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include "colors.h"
 
 /* 24-bit ANSI colors; each takes a colors.h color as input */

@@ -223,7 +223,8 @@ static int block_is_blank(lfs_block_t block, int *blank) {
     return LFS_ERR_OK;
 }
 
-static int prepare_locked(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
+static int prepare_locked(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out, 
+                          void (*progress_logger)(uint32_t done, uint32_t total)) {
     static uint8_t used[MAX_BLOCKS / 8u];
     w25q_lfs_prep_t r = {0};
 
@@ -235,7 +236,8 @@ static int prepare_locked(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
     }
 
     for (lfs_block_t b = 0; b < s_block_count; b++) {
-        console_progress_bar(b + 1u, s_block_count);
+        if(progress_logger) // Chip prep can take a few minutes; user can define a progress logger for real-time feedback
+            progress_logger(b + 1u, s_block_count);
         if ((used[b >> 3] >> (b & 7u)) & 1u) {
             set_erased(b, 0);   // in use so don't touch
             r.in_use++;
@@ -267,10 +269,11 @@ static int prepare_locked(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
     return LFS_ERR_OK;
 }
 
-int w25q_lfs_prepare(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out) {
+int w25q_lfs_prepare(lfs_t *lfs, int erase_dirty, w25q_lfs_prep_t *out,
+                     void (*progress_logger)(uint32_t done, uint32_t total)) {
     int err = w25q_lfs_lock();
     if (err == LFS_ERR_OK) {
-        err = prepare_locked(lfs, erase_dirty, out);
+        err = prepare_locked(lfs, erase_dirty, out, progress_logger);
         w25q_lfs_unlock();
     }
     return err;

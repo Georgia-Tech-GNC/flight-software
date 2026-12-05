@@ -31,6 +31,8 @@ static TickType_t launch_time = 0xFFFFFFFF, pyro_time;
 altitude_kalman_filter_t altitude_filter;
 state_estimate_t state_estimate;
 
+int64_t lfs_free_space;
+
 static void set_fsm_state(fsm_state_t new_state) {    
     if (new_state == ASCENT) { launch_time = xTaskGetTickCount(); }
 
@@ -128,6 +130,7 @@ static void log_fsm_data(float yaw_cmd, float pitch_cmd) {
     memcpy(&data[7], &pitch_cmd, sizeof(float));
     memcpy(&data[11], &ts, sizeof(uint64_t));
     logger_write(data, packet_size);
+    lfs_free_space -= packet_size;
 }
 
 static void log_adis_packet(const adis_burst_read_t* adis_packet) {
@@ -142,6 +145,7 @@ static void log_adis_packet(const adis_burst_read_t* adis_packet) {
     memcpy(data + 25, &adis_packet->imu_status, sizeof(uint16_t));
     memcpy(data + 27, &adis_packet->time, sizeof(uint64_t));
     logger_write(data, 35);
+    lfs_free_space -= 35;
 }
 
 static void log_lps25hbtr_data(float alt) {
@@ -152,6 +156,7 @@ static void log_lps25hbtr_data(float alt) {
     memcpy(&data[1], &alt, sizeof(float));
     memcpy(&data[5], &ts, sizeof(uint64_t));
     logger_write(data, packet_size);
+    lfs_free_space -= packet_size;
 }
 
 /* float lsm_time_buff[100];
@@ -182,7 +187,10 @@ static void log_lsm6dsv_sample(const lsm6dsv_raw_samples_t *raw, uint16_t i, boo
     rolling_window_push(&rlsm_ay, raw->accel_mps2[i][1]);
     rolling_window_push(&rlsm_az, raw->accel_mps2[i][2]);
     rolling_window_push(&rlsm_t, raw->timestamp[i]); */
-    if (!no_write) { logger_write(data, packet_size); }
+    if (!no_write) { 
+        logger_write(data, packet_size); 
+        lfs_free_space -= packet_size;
+    }
 }
 
 // Reads everything in the LSM6DSV FIFO and logs each sample, oldest first.
@@ -213,6 +221,7 @@ rolling_window_t roll_alt = { .data = alt_buff, .head = 0, .max_size = 12, .size
 TickType_t prev_alt_read_time = 0;
 const TickType_t alt_read_period = 40; // 25Hz
 
+
 void master_task(void *_params) {
     UNUSED(_params);
     rgb_led_set(&rgb_led, 0, 255, 0);
@@ -230,6 +239,8 @@ void master_task(void *_params) {
     uint32_t adis_invalid_packet_counter = 0;
     
     lps25hbtr_set_reference(&lps25hbtr_data);
+
+    lfs_free_space = get_free_lfs_space();
 
     for (uint32_t master_tick = 0;; master_tick++) {
         //uint64_t start_time = get_us_time();
@@ -266,17 +277,18 @@ void master_task(void *_params) {
             }
         } 
 
+        log_lsm6dsv_fifo(fsm_state == GROUND && (master_tick % 256) != 0);
+        
         TickType_t cur_time = xTaskGetTickCount();
         if (cur_time - prev_alt_read_time >= alt_read_period) {
             float alt = (float)lps25hbtr_get_altitude(&lps25hbtr_data);
             rolling_window_push(&roll_alt, alt);
             
-            if (fsm_state != GROUND || (master_tick % 64) == 0) { log_lps25hbtr_data(alt); }
+            if (fsm_state != GROUND || (master_tick % 256) == 0) { log_lps25hbtr_data(alt); }
 
             prev_alt_read_time = cur_time;
         }
 
-        log_lsm6dsv_fifo(fsm_state != GROUND && (master_tick % 64) != 0);
 
         uint8_t recv_cmd;
         while (xStreamBufferReceive(telemetry_cmd_buffer_handle, &recv_cmd, 1, 0) == 1) {
@@ -298,7 +310,7 @@ void master_task(void *_params) {
         // TODO: run controller
         servo_set_pos(&servo_pitch, 0.0f);
         servo_set_pos(&servo_yaw, 0.0f);
-        if (fsm_state != GROUND || (master_tick % 64) == 0) { log_fsm_data(0.0f, 0.0f); }
+        if (fsm_state != GROUND || (master_tick % 256) == 0) { log_fsm_data(0.0f, 0.0f); }
         
         /*if (master_tick % 100 == 0) {
             char buff[256];
@@ -330,7 +342,7 @@ void master_task(void *_params) {
                 .pyro_status_1 = mfc_pyro1_status(),
                 .pyro_status_2 = mfc_pyro2_status(),
                 .state = fsm_state,
-                .free_space = get_free_lfs_space(),
+                .free_space = lfs_free_space,
                 .timestamp = (int64_t)get_us_time()
             };
             uint8_t payload_buffer[55], packet_buffer[63];

@@ -188,7 +188,7 @@ static size_t next_word(const char **p)
 
 void console_run(const char *line)
 {
-  // A question is open: this line is the answer
+  // Line answers an open question
   if (confirm_fn != NULL) {
     void (*fn)(const char *arg) = confirm_fn;
     confirm_fn = NULL;

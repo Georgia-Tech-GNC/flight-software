@@ -38,6 +38,12 @@ static uint32_t hi2c2_owner = BUS_DEVICE_NONE;
 
 
 
+static StaticSemaphore_t hospi1_mutex_buffer;
+static xSemaphoreHandle hospi1_mutex = NULL;
+static uint32_t hospi1_owner = BUS_DEVICE_NONE;
+
+
+
 
 
 
@@ -137,6 +143,32 @@ static BusDevice_t i2c_devices[] =
     (sizeof(i2c_devices) / sizeof(i2c_devices[0]))
 
 
+
+
+
+
+
+
+
+
+static BusDevice_t ospi_devices[] =
+{
+
+
+    {
+        .device_id = BUS_OSPI_DEVICE_w25q,
+        .mutex = &hospi1_mutex,
+        .owner = &hospi1_owner,
+        .hal_handle = &hospi1
+    },
+
+
+};
+
+#define OSPI_DEVICE_COUNT \
+    (sizeof(ospi_devices) / sizeof(ospi_devices[0]))
+
+
 static void *bus_lock_internal(
     BusDevice_t *devices,
     uint32_t count,
@@ -220,6 +252,12 @@ void port_init(void)
         xSemaphoreCreateMutexStatic(&hi2c2_mutex_buffer);
     configASSERT(hi2c2_mutex != NULL);
 
+
+
+    hospi1_mutex =
+        xSemaphoreCreateMutexStatic(&hospi1_mutex_buffer);
+    configASSERT(hospi1_mutex != NULL);
+
 }
 
 UART_HandleTypeDef *bus_uart_lock(uint32_t device_id) {
@@ -278,6 +316,22 @@ bool bus_i2c_unlock(uint32_t device_id) {
 
 }
 
+
+OSPI_HandleTypeDef *bus_ospi_lock(uint32_t device_id) {
+    return (OSPI_HandleTypeDef *)bus_lock_internal(
+        ospi_devices,
+        OSPI_DEVICE_COUNT,
+        device_id);
+}
+
+bool bus_ospi_unlock(uint32_t device_id) {
+    return bus_unlock_internal(
+        ospi_devices,
+        OSPI_DEVICE_COUNT,
+        device_id);
+}
+
+
 static uint32_t bus_get_locked_internal(
     BusDevice_t *devices,
     uint32_t count,
@@ -310,4 +364,11 @@ uint32_t bus_i2c_get_locked(I2C_HandleTypeDef *i2c)
 {
     return bus_get_locked_internal(
         i2c_devices, I2C_DEVICE_COUNT, i2c);
+}
+
+
+uint32_t bus_ospi_get_locked(OSPI_HandleTypeDef *ospi)
+{
+    return bus_get_locked_internal(
+        ospi_devices, OSPI_DEVICE_COUNT, ospi);
 }

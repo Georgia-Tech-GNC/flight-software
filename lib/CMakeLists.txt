@@ -54,9 +54,7 @@ target_compile_definitions(nanoprintf PUBLIC
 )
 target_link_libraries(${CMAKE_PROJECT_NAME} nanoprintf)
 
-
 ############################################### renode ###############################################
-
 set(RENODE_DIR "${CMAKE_SOURCE_DIR}/lib/renode")
 set(RENODE_BIN_DIR "${RENODE_DIR}/output/bin/Release")
 
@@ -91,3 +89,15 @@ add_custom_target(renode
     USES_TERMINAL
     VERBATIM
 )
+
+############################################## littlefs ##############################################
+# Flash filesystem used by drivers/w25q. No heap: every buffer is passed in statically.
+add_library(littlefs STATIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/littlefs/lfs.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/littlefs/lfs_util.c
+)
+target_include_directories(littlefs SYSTEM PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/littlefs)
+# PUBLIC: lfs.h must see the same settings in the driver as in the library
+# LFS_THREADSAFE adds lock/unlock to lfs_config: drivers/w25q/w25q_lfs.c fills them with a mutex
+target_compile_definitions(littlefs PUBLIC LFS_NO_MALLOC LFS_NO_DEBUG LFS_NO_WARN LFS_NO_ERROR LFS_THREADSAFE)
+target_link_libraries(${CMAKE_PROJECT_NAME} littlefs)

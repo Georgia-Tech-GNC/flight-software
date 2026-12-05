@@ -7,4 +7,6 @@ requires-python = ">=3.13"
 dependencies = [
     "jinja2>=3.1.6",
     "pyyaml==6.0.*",
+    "littlefs-python==0.19.*",
+    "pyserial>=3.5",
 ]

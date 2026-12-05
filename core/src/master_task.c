@@ -283,7 +283,7 @@ void master_task(void *_params) {
             switch (recv_cmd) {
                 case PING_ROCKET_COMMAND_ID: break; // NO-OP
                 case ARM_COMMAND_ID:
-                    if (fsm_state == GROUND) { set_fsm_state(ARMED); }
+                    set_fsm_state(ARMED);
                     break;
                 case DEPLOY_PYRO_COMMAND_ID:
                     set_fsm_state(PYRO);

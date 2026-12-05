@@ -95,7 +95,7 @@ static void step_fsm(float accel, float alt) {
     switch (fsm_state) {
         case GROUND: break;
         case ARMED: 
-            if (accel > 0) {
+            if (accel > 9) {
                 set_fsm_state(ASCENT);
             }
             break;
@@ -257,7 +257,7 @@ void master_task(void *_params) {
                 rolling_window_push(&roll_pitch, adis_reading.gyro_y);
                 rolling_window_push(&roll_roll, adis_reading.gyro_z);
                 rolling_window_push(&roll_ax, -adis_reading.accel_x);
-                rolling_window_push(&roll_ay, -adis_reading.accel_y);
+                rolling_window_push(&roll_ay, adis_reading.accel_y - 9.81f);
                 rolling_window_push(&roll_az, -adis_reading.accel_z);
 
                 if (fsm_state != GROUND) {

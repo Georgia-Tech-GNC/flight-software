@@ -16,14 +16,25 @@
 //****************************************************************************************************
 //****************************************************************************************************
 
+/* Byte index of a 7-byte command packet, COBS-decoded: a byte that was 0
+ * holds a COBS pointer instead, and is then on the pointer chain that starts
+ * at byte 2. Packet layout: 0x00, message id, COBS, size, command id,
+ * command counter, CRC. */
+static uint8_t command_packet_byte(const uint8_t *packet, size_t index) {
+	for (size_t i = 2; i < 6 && packet[i] != 0; i += packet[i]) {
+		if (i == index) return 0;
+	}
+	return packet[index];
+}
+
 int is_command_packet(uint8_t* packet, size_t packet_size) {
 	if (packet_size != 7) return -1; // Incorrect size
 	if (packet[1] != COMMAND_MSG_ID) return -1; // Incorrect command id
-	return packet[3];
+	return command_packet_byte(packet, 4);
 }
 
 int get_command_uuid(uint8_t* packet) {
-	return packet[4];
+	return command_packet_byte(packet, 5);
 }
 
 int generate_ack_packet(uint8_t *packet, size_t packet_size, uint8_t *generated_packet) {
@@ -39,8 +50,8 @@ int generate_ack_packet(uint8_t *packet, size_t packet_size, uint8_t *generated_
     return -3;
   }
   uint8_t payload[2];
-  payload[0] = command_id; // command id
-  payload[1] = get_command_uuid(packet); // command uuid
+  payload[0] = (uint8_t)command_id; // command id
+  payload[1] = (uint8_t)get_command_uuid(packet); // command uuid
   int written = generate_packet(payload, 2, generated_packet, COMMAND_ACK_MSG_ID);
   if (written != 7) {
     return -4;

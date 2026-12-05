@@ -335,7 +335,7 @@ void master_task(void *_params) {
             };
             uint8_t payload_buffer[55], packet_buffer[63];
             RocketState_encode(&rocket_state, payload_buffer);
-            generate_packet(payload_buffer, 47, packet_buffer, ROCKETSTATE_MSG_ID);
+            generate_packet(payload_buffer, 55, packet_buffer, ROCKETSTATE_MSG_ID);
             // Only whole packets: a partial write would be dropped by the telemetry task anyway
             if (xStreamBufferSpacesAvailable(telemetry_tx_buffer_handle) >= sizeof packet_buffer) {
                 xStreamBufferSend(telemetry_tx_buffer_handle, packet_buffer, sizeof packet_buffer, 0);

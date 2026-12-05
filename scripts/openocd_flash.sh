@@ -8,7 +8,7 @@ case "$1" in
         ;;
     "fc-h725")
         echo "Flashing STM32H725..."
-        openocd -f interface/stlink.cfg -f target/stm32h7x.cfg -c "program build/fc-h725-release/flight-software.elf verify reset exit"
+        openocd -f interface/stlink.cfg -f target/stm32h7x.cfg -c "program build/fc-h725-dev/flight-software.elf verify reset exit"
         ;;
     *)
         exit 1

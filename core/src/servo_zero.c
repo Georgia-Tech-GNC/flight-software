@@ -1,9 +1,11 @@
 #include "port.h"
+#include "main.h"
 #include <FreeRTOS.h>
 #include <task.h>
 
 #include "globals.h"
 #include "nanoprintf.h"
+#include "string.h"
 
 #ifdef SERVO_ZEROING_MODE
 
@@ -59,6 +61,15 @@ static bool read_command(char *command, size_t command_size) {
 }
 
 static bool parse_command(const char *command, char *axis, uint16_t *pulse_us) {
+    if (strcmp(command, "offoff") == 0) {
+        servo_disable(&servo_yaw);
+        servo_disable(&servo_pitch);
+        WITH_UART(debug,
+            HAL_UART_Transmit(uart, (const uint8_t*)"SERVOS STOPPED!!!\r\n", 19, HAL_MAX_DELAY);
+        );
+        while (true) { __NOP(); }
+    }
+
     if ((command[0] != 'p' && command[0] != 'y') || command[1] != ' ') { return false; }
 
     uint32_t parsed_pulse_us = 0U;

@@ -68,13 +68,7 @@ bool servo_disable(servo_t *servo) {
         return true;
     }
 
-    HAL_StatusTypeDef status = HAL_TIM_PWM_Stop(servo->htim, servo->tim_channel);
-
-    if (status != HAL_OK) {
-        return false;
-    }
-
-    servo->enabled = false;
+    __HAL_TIM_SET_COMPARE(servo->htim, servo->tim_channel, 0);
     return true;
 }
 

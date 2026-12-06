@@ -33,8 +33,19 @@ state_estimate_t state_estimate;
 
 int64_t lfs_free_space;
 
+static float max_alt = 0;
+static uint16_t num_valid_deploy_readings = 0;
+
 static void set_fsm_state(fsm_state_t new_state) {    
-    if (new_state == ASCENT) { launch_time = xTaskGetTickCount(); }
+    if (new_state == ASCENT) { 
+        num_valid_deploy_readings = 0;
+        launch_time = xTaskGetTickCount(); 
+    }
+
+    if (new_state == EMERGENCY_STOP) {
+        servo_disable(&servo_yaw);
+        servo_disable(&servo_pitch);
+    }
 
     if (new_state == PYRO) {
         cpt9091a_play_square(1, 4000);
@@ -84,9 +95,6 @@ static TickType_t get_ticks_since_pyro_deploy() {
     return xTaskGetTickCount() - pyro_time;
 }
 
-static float max_alt = 0;
-static uint16_t num_valid_deploy_readings = 0;
-
 static void step_fsm(float accel, float alt) {
     if (alt > max_alt) {
         max_alt = alt;
@@ -100,11 +108,11 @@ static void step_fsm(float accel, float alt) {
             }
             break;
         case ASCENT:
-            if (get_ticks_since_launch() >= pdMS_TO_TICKS(8000) && alt < max_alt - 1) {
+            if (get_ticks_since_launch() >= pdMS_TO_TICKS(14300) && alt < max_alt - 5) {
                 num_valid_deploy_readings++;
             }
         
-            if (num_valid_deploy_readings >= 60) {
+            if (num_valid_deploy_readings >= 60 || get_ticks_since_launch() >= pdMS_TO_TICKS(15400)) {
                 set_fsm_state(PYRO);
             }
             break;
@@ -308,8 +316,10 @@ void master_task(void *_params) {
         step_fsm(rolling_window_mean(&roll_ay), rolling_window_mean(&roll_alt));
 
         // TODO: run controller
-        servo_set_pos(&servo_pitch, 0.0f);
-        servo_set_pos(&servo_yaw, 0.0f);
+        if (fsm_state != EMERGENCY_STOP) {
+            servo_set_pos(&servo_pitch, 0.0f);
+            servo_set_pos(&servo_yaw, 0.0f);
+        }
         if (fsm_state != GROUND || (master_tick % 256) == 0) { log_fsm_data(0.0f, 0.0f); }
         
         /*if (master_tick % 100 == 0) {
@@ -339,8 +349,8 @@ void master_task(void *_params) {
                 .omega_x = rolling_window_mean(&roll_yaw),
                 .omega_y = rolling_window_mean(&roll_pitch),
                 .omega_z = rolling_window_mean(&roll_roll),
-                .pyro_status_1 = mfc_pyro1_status(),
-                .pyro_status_2 = mfc_pyro2_status(),
+                .pyro_status_1 = (uint8_t)((((uint8_t)mfc_pyro1_status()) << 2) | (uint8_t)mfc_pyro2_status()),
+                .pyro_status_2 = (uint8_t)(mfc_get_metrics().battery_volts * 10),
                 .state = fsm_state,
                 .free_space = lfs_free_space,
                 .timestamp = (int64_t)get_us_time()

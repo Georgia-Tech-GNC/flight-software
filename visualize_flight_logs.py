@@ -156,11 +156,14 @@ class FlightLog:
 
 @dataclass(frozen=True, slots=True)
 class ClockAlignment:
-    """Constant used to put the LSM6DSV sensor clock on the system clock."""
+    """Session-aware mapping of sensor timestamps onto one continuous timeline."""
 
     offset_s: float
     candidate_count: int
     median_absolute_deviation_s: float | None
+    packet_times_s: dict[int, float]
+    segment_start_packet_indices: tuple[int, ...]
+    segment_start_times_s: tuple[float, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,125 +182,230 @@ def _truncated_packet_message(
     )
 
 
+def _packet_values_are_plausible(
+    log_type: LogType, values: tuple[Any, ...]
+) -> bool:
+    """Reject false tag matches while searching for a new packet boundary."""
+
+    if log_type == LogType.FSM_LOG_DATA:
+        _, state, pyro_mask, yaw_command, pitch_command, _timestamp_us = values
+        return (
+            0 <= state <= int(FsmState.EMERGENCY_STOP)
+            and 0 <= pyro_mask <= 0x03
+            and math.isfinite(yaw_command)
+            and math.isfinite(pitch_command)
+            and abs(yaw_command) <= 1.0e9
+            and abs(pitch_command) <= 1.0e9
+        )
+
+    float_values = values[1:7] if log_type != LogType.LPS25HBTR_ALTITUDE_DATA else values[1:2]
+    if not all(math.isfinite(float(value)) and abs(float(value)) <= 1.0e9 for value in float_values):
+        return False
+    if log_type == LogType.LSM6DSV_LOG_DATA:
+        sensor_timestamp_s = float(values[-1])
+        return math.isfinite(sensor_timestamp_s) and 0.0 <= sensor_timestamp_s <= 1.0e9
+    return True
+
+
+def _plausible_packet_run(
+    data: bytes, start: int, *, maximum_packets: int = 8
+) -> tuple[int, int]:
+    position = start
+    packet_count = 0
+    while position < len(data) and packet_count < maximum_packets:
+        try:
+            log_type = LogType(data[position])
+        except ValueError:
+            break
+        packet_struct = PACKET_STRUCTS[log_type]
+        packet_end = position + packet_struct.size
+        if packet_end > len(data):
+            break
+        values = packet_struct.unpack_from(data, position)
+        if not _packet_values_are_plausible(log_type, values):
+            break
+        packet_count += 1
+        position = packet_end
+    return packet_count, position
+
+
+def _find_recovery_offset(data: bytes, start: int) -> int | None:
+    """Find a strongly supported packet boundary after a damaged region."""
+
+    for candidate in range(start, len(data)):
+        if data[candidate] not in PACKET_STRUCTS:
+            continue
+        packet_count, run_end = _plausible_packet_run(data, candidate)
+        if packet_count >= 8 or (run_end == len(data) and packet_count >= 2):
+            return candidate
+    return None
+
+
 def parse_flight_log(path: Path, *, salvage_truncated_tail: bool = False) -> FlightLog:
     """Parse every packet from *path* without making alignment assumptions."""
 
-    byte_count = path.stat().st_size
+    data = path.read_bytes()
+    byte_count = len(data)
     result = FlightLog(path=path, byte_count=byte_count)
-
-    with path.open("rb") as stream:
-        offset = 0
-        packet_index = 0
-        while True:
-            tag_bytes = stream.read(1)
-            if not tag_bytes:
-                break
-
-            tag_value = tag_bytes[0]
-            try:
-                log_type = LogType(tag_value)
-            except ValueError as error:
-                raise LogParseError(
-                    f"unknown log tag 0x{tag_value:02X} at byte offset 0x{offset:X}; "
-                    "the format has no frame marker, so safe resynchronization is "
-                    "not possible"
-                ) from error
-
-            packet_struct = PACKET_STRUCTS[log_type]
-            remainder = stream.read(packet_struct.size - 1)
-            if len(remainder) != packet_struct.size - 1:
-                message = _truncated_packet_message(
-                    offset=offset,
-                    log_type=log_type,
-                    expected=packet_struct.size,
-                    actual=1 + len(remainder),
+    offset = 0
+    packet_index = 0
+    while offset < byte_count:
+        tag_value = data[offset]
+        try:
+            log_type = LogType(tag_value)
+        except ValueError as error:
+            remaining_bytes = byte_count - offset
+            message = (
+                f"unknown log tag 0x{tag_value:02X} at byte offset "
+                f"0x{offset:X} ({remaining_bytes:,} bytes remain)"
+            )
+            if salvage_truncated_tail:
+                recovery_offset = _find_recovery_offset(data, offset + 1)
+                if recovery_offset is not None:
+                    skipped = recovery_offset - offset
+                    result.warnings.append(
+                        message
+                        + f"; skipped {skipped:,} damaged byte(s) and resumed at "
+                        f"0x{recovery_offset:X}"
+                    )
+                    offset = recovery_offset
+                    continue
+                result.warnings.append(
+                    message
+                    + f"; ignored the {remaining_bytes:,}-byte unparseable tail"
                 )
-                if salvage_truncated_tail:
-                    result.warnings.append(message + "; ignored incomplete tail")
-                    break
-                raise LogParseError(message)
+                break
+            raise LogParseError(
+                message
+                + "; use --salvage-truncated-tail to search for the next "
+                "well-supported packet boundary"
+            ) from error
 
-            values = packet_struct.unpack(tag_bytes + remainder)
-            result.records.append(
-                PacketRecord(
+        packet_struct = PACKET_STRUCTS[log_type]
+        packet_end = offset + packet_struct.size
+        if packet_end > byte_count:
+            message = _truncated_packet_message(
+                offset=offset,
+                log_type=log_type,
+                expected=packet_struct.size,
+                actual=byte_count - offset,
+            )
+            if salvage_truncated_tail:
+                recovery_offset = _find_recovery_offset(data, offset + 1)
+                if recovery_offset is not None:
+                    skipped = recovery_offset - offset
+                    result.warnings.append(
+                        message
+                        + f"; skipped {skipped:,} damaged byte(s) and resumed at "
+                        f"0x{recovery_offset:X}"
+                    )
+                    offset = recovery_offset
+                    continue
+                result.warnings.append(message + "; ignored incomplete tail")
+                break
+            raise LogParseError(message)
+
+        values = packet_struct.unpack_from(data, offset)
+        if not _packet_values_are_plausible(log_type, values):
+            message = (
+                f"implausible {PACKET_DISPLAY_NAMES[log_type]} packet at byte "
+                f"offset 0x{offset:X}"
+            )
+            if salvage_truncated_tail:
+                recovery_offset = _find_recovery_offset(data, offset + 1)
+                if recovery_offset is not None:
+                    skipped = recovery_offset - offset
+                    result.warnings.append(
+                        message
+                        + f"; skipped {skipped:,} damaged byte(s) and resumed at "
+                        f"0x{recovery_offset:X}"
+                    )
+                    offset = recovery_offset
+                    continue
+                result.warnings.append(message + "; ignored unparseable tail")
+                break
+            raise LogParseError(message)
+
+        result.records.append(
+            PacketRecord(
+                packet_index=packet_index,
+                byte_offset=offset,
+                log_type=log_type,
+            )
+        )
+
+        if log_type == LogType.FSM_LOG_DATA:
+            _, state, pyro_mask, yaw_command, pitch_command, timestamp_us = values
+            result.fsm.append(
+                FsmSample(
                     packet_index=packet_index,
-                    byte_offset=offset,
-                    log_type=log_type,
+                    timestamp_us=timestamp_us,
+                    state=state,
+                    pyro_mask=pyro_mask,
+                    yaw_command=yaw_command,
+                    pitch_command=pitch_command,
+                )
+            )
+        elif log_type == LogType.ADIS_LOG_DATA:
+            (
+                _,
+                accel_x,
+                accel_y,
+                accel_z,
+                gyro_x,
+                gyro_y,
+                gyro_z,
+                imu_status,
+                timestamp_us,
+            ) = values
+            result.adis.append(
+                AdisSample(
+                    packet_index=packet_index,
+                    timestamp_us=timestamp_us,
+                    accel_x_mps2=accel_x,
+                    accel_y_mps2=accel_y,
+                    accel_z_mps2=accel_z,
+                    gyro_x_dps=gyro_x,
+                    gyro_y_dps=gyro_y,
+                    gyro_z_dps=gyro_z,
+                    imu_status=imu_status,
+                )
+            )
+        elif log_type == LogType.LPS25HBTR_ALTITUDE_DATA:
+            _, altitude_m, timestamp_us = values
+            result.altitude.append(
+                AltitudeSample(
+                    packet_index=packet_index,
+                    timestamp_us=timestamp_us,
+                    altitude_m=altitude_m,
+                )
+            )
+        else:
+            (
+                _,
+                gyro_x,
+                gyro_y,
+                gyro_z,
+                accel_x,
+                accel_y,
+                accel_z,
+                sensor_timestamp_s,
+            ) = values
+            result.lsm6dsv.append(
+                Lsm6dsvSample(
+                    packet_index=packet_index,
+                    sensor_timestamp_s=sensor_timestamp_s,
+                    gyro_x_rads=gyro_x,
+                    gyro_y_rads=gyro_y,
+                    gyro_z_rads=gyro_z,
+                    accel_x_mps2=accel_x,
+                    accel_y_mps2=accel_y,
+                    accel_z_mps2=accel_z,
                 )
             )
 
-            if log_type == LogType.FSM_LOG_DATA:
-                _, state, pyro_mask, yaw_command, pitch_command, timestamp_us = values
-                result.fsm.append(
-                    FsmSample(
-                        packet_index=packet_index,
-                        timestamp_us=timestamp_us,
-                        state=state,
-                        pyro_mask=pyro_mask,
-                        yaw_command=yaw_command,
-                        pitch_command=pitch_command,
-                    )
-                )
-            elif log_type == LogType.ADIS_LOG_DATA:
-                (
-                    _,
-                    accel_x,
-                    accel_y,
-                    accel_z,
-                    gyro_x,
-                    gyro_y,
-                    gyro_z,
-                    imu_status,
-                    timestamp_us,
-                ) = values
-                result.adis.append(
-                    AdisSample(
-                        packet_index=packet_index,
-                        timestamp_us=timestamp_us,
-                        accel_x_mps2=accel_x,
-                        accel_y_mps2=accel_y,
-                        accel_z_mps2=accel_z,
-                        gyro_x_dps=gyro_x,
-                        gyro_y_dps=gyro_y,
-                        gyro_z_dps=gyro_z,
-                        imu_status=imu_status,
-                    )
-                )
-            elif log_type == LogType.LPS25HBTR_ALTITUDE_DATA:
-                _, altitude_m, timestamp_us = values
-                result.altitude.append(
-                    AltitudeSample(
-                        packet_index=packet_index,
-                        timestamp_us=timestamp_us,
-                        altitude_m=altitude_m,
-                    )
-                )
-            else:
-                (
-                    _,
-                    gyro_x,
-                    gyro_y,
-                    gyro_z,
-                    accel_x,
-                    accel_y,
-                    accel_z,
-                    sensor_timestamp_s,
-                ) = values
-                result.lsm6dsv.append(
-                    Lsm6dsvSample(
-                        packet_index=packet_index,
-                        sensor_timestamp_s=sensor_timestamp_s,
-                        gyro_x_rads=gyro_x,
-                        gyro_y_rads=gyro_y,
-                        gyro_z_rads=gyro_z,
-                        accel_x_mps2=accel_x,
-                        accel_y_mps2=accel_y,
-                        accel_z_mps2=accel_z,
-                    )
-                )
-
-            offset += packet_struct.size
-            packet_index += 1
+        offset = packet_end
+        packet_index += 1
 
     if result.packet_count == 0:
         raise LogParseError(f"{path} contains no complete log packets")
@@ -332,27 +440,54 @@ def _contiguous_lsm_groups(samples: Sequence[Lsm6dsvSample]) -> list[list[Lsm6ds
     return groups
 
 
-def estimate_lsm_clock_alignment(log: FlightLog) -> ClockAlignment:
-    """Estimate a constant LSM-to-system clock offset from packet ordering.
+def _detect_segment_starts(log: FlightLog) -> list[int]:
+    """Locate appended boot sessions from large timestamp regressions."""
 
-    LSM6DSV packets contain the sensor's free-running timestamp but no system
-    timestamp.  ``master_task`` writes a FIFO run and then writes a system-
-    timestamped FSM packet later in the same loop.  For every such run, the
-    next system timestamp gives a close offset estimate.  Their median is
-    robust to loop-time jitter while preserving every sensor time interval.
-    """
+    reset_candidates: list[int] = []
+    timestamp_streams: list[list[tuple[int, float]]] = [
+        _system_packet_times(log),
+        [
+            (sample.packet_index, sample.sensor_timestamp_s)
+            for sample in log.lsm6dsv
+        ],
+    ]
+    for timestamp_stream in timestamp_streams:
+        previous_time: float | None = None
+        for packet_index, timestamp_s in timestamp_stream:
+            if not math.isfinite(timestamp_s):
+                continue
+            if previous_time is not None and timestamp_s < previous_time - 2.0:
+                reset_candidates.append(packet_index)
+            previous_time = timestamp_s
 
-    if not log.lsm6dsv:
-        return ClockAlignment(0.0, 0, None)
+    # The two clocks may expose the same reboot several FIFO runs apart.  Merge
+    # nearby detections and keep the earliest packet as the session boundary.
+    starts = [0]
+    for candidate in sorted(set(reset_candidates)):
+        if candidate <= 0:
+            continue
+        if len(starts) > 1 and candidate - starts[-1] <= 512:
+            starts[-1] = min(starts[-1], candidate)
+        else:
+            starts.append(candidate)
+    return starts
 
-    system_times = _system_packet_times(log)
-    if not system_times:
-        return ClockAlignment(0.0, 0, None)
+
+def _segment_lsm_alignment(
+    log: FlightLog, start: int, end: int
+) -> tuple[float, list[float]]:
+    system_times = [
+        item for item in _system_packet_times(log) if start <= item[0] < end
+    ]
+    lsm_samples = [
+        sample for sample in log.lsm6dsv if start <= sample.packet_index < end
+    ]
+    if not lsm_samples or not system_times:
+        return 0.0, []
 
     system_indices = [item[0] for item in system_times]
     candidates: list[float] = []
-
-    for group in _contiguous_lsm_groups(log.lsm6dsv):
+    for group in _contiguous_lsm_groups(lsm_samples):
         finite_group = [
             sample for sample in group if math.isfinite(sample.sensor_timestamp_s)
         ]
@@ -362,45 +497,109 @@ def estimate_lsm_clock_alignment(log: FlightLog) -> ClockAlignment:
         last = finite_group[-1]
         next_position = bisect_right(system_indices, last.packet_index)
         if next_position < len(system_times):
-            next_system_time = system_times[next_position][1]
-            candidate = next_system_time - last.sensor_timestamp_s
-            if math.isfinite(candidate):
-                candidates.append(candidate)
+            candidate = system_times[next_position][1] - last.sensor_timestamp_s
+        else:
+            previous_position = bisect_left(system_indices, first.packet_index) - 1
+            if previous_position < 0:
+                continue
+            candidate = system_times[previous_position][1] - first.sensor_timestamp_s
+        if math.isfinite(candidate):
+            candidates.append(candidate)
+
+    if candidates:
+        return statistics.median(candidates), candidates
+    first_lsm_time = next(
+        (
+            sample.sensor_timestamp_s
+            for sample in lsm_samples
+            if math.isfinite(sample.sensor_timestamp_s)
+        ),
+        None,
+    )
+    if first_lsm_time is None:
+        return 0.0, []
+    return system_times[0][1] - first_lsm_time, []
+
+
+def estimate_lsm_clock_alignment(log: FlightLog) -> ClockAlignment:
+    """Build a continuous timeline across every appended boot session.
+
+    Each boot has an independent system clock and LSM6DSV sensor clock.  The
+    LSM offset is estimated separately within each boot, then timestamp-reset
+    segments are concatenated in file order instead of being overlaid.
+    """
+
+    segment_starts = _detect_segment_starts(log)
+    segment_ends = segment_starts[1:] + [log.packet_count]
+    system_time_by_packet = dict(_system_packet_times(log))
+    lsm_time_by_packet = {
+        sample.packet_index: sample.sensor_timestamp_s for sample in log.lsm6dsv
+    }
+
+    packet_times_s: dict[int, float] = {}
+    continuous_segment_starts: list[float] = []
+    segment_offsets: list[float] = []
+    all_candidates: list[float] = []
+    previous_segment_end: float | None = None
+
+    for start, end in zip(segment_starts, segment_ends, strict=True):
+        lsm_offset, candidates = _segment_lsm_alignment(log, start, end)
+        segment_offsets.append(lsm_offset)
+        all_candidates.extend(candidates)
+
+        raw_times: dict[int, float] = {}
+        for packet_index in range(start, end):
+            if packet_index in system_time_by_packet:
+                raw_times[packet_index] = system_time_by_packet[packet_index]
+            elif packet_index in lsm_time_by_packet:
+                raw_times[packet_index] = lsm_time_by_packet[packet_index] + lsm_offset
+
+        finite_raw_times = [
+            value for value in raw_times.values() if math.isfinite(value)
+        ]
+        if not finite_raw_times:
             continue
+        raw_start = min(finite_raw_times)
+        raw_end = max(finite_raw_times)
+        if previous_segment_end is None:
+            segment_shift = 0.0
+        else:
+            segment_shift = previous_segment_end + 0.001 - raw_start
 
-        previous_position = bisect_left(system_indices, first.packet_index) - 1
-        if previous_position >= 0:
-            previous_system_time = system_times[previous_position][1]
-            candidate = previous_system_time - first.sensor_timestamp_s
-            if math.isfinite(candidate):
-                candidates.append(candidate)
+        for packet_index, raw_time in raw_times.items():
+            if math.isfinite(raw_time):
+                packet_times_s[packet_index] = raw_time + segment_shift
+        continuous_start = raw_start + segment_shift
+        continuous_end = raw_end + segment_shift
+        continuous_segment_starts.append(continuous_start)
+        previous_segment_end = continuous_end
 
-    if not candidates:
-        first_finite_lsm_time = next(
-            (
-                sample.sensor_timestamp_s
-                for sample in log.lsm6dsv
-                if math.isfinite(sample.sensor_timestamp_s)
-            ),
-            None,
+    if not packet_times_s:
+        raise LogParseError("the log contains no finite timestamps")
+
+    median_offset = statistics.median(segment_offsets) if segment_offsets else 0.0
+    if all_candidates:
+        candidate_median = statistics.median(all_candidates)
+        mad = statistics.median(
+            abs(candidate - candidate_median) for candidate in all_candidates
         )
-        if first_finite_lsm_time is None:
-            return ClockAlignment(0.0, 0, None)
-        offset = system_times[0][1] - first_finite_lsm_time
-        return ClockAlignment(offset, 1, None)
-
-    offset = statistics.median(candidates)
-    deviations = [abs(candidate - offset) for candidate in candidates]
-    mad = statistics.median(deviations) if deviations else None
-    return ClockAlignment(offset, len(candidates), mad)
+    else:
+        mad = None
+    return ClockAlignment(
+        offset_s=median_offset,
+        candidate_count=len(all_candidates),
+        median_absolute_deviation_s=mad,
+        packet_times_s=packet_times_s,
+        segment_start_packet_indices=tuple(segment_starts),
+        segment_start_times_s=tuple(continuous_segment_starts),
+    )
 
 
 def _all_aligned_times(log: FlightLog, alignment: ClockAlignment) -> list[float]:
-    values = [timestamp for _, timestamp in _system_packet_times(log)]
-    values.extend(
-        sample.sensor_timestamp_s + alignment.offset_s for sample in log.lsm6dsv
-    )
-    return [value for value in values if math.isfinite(value)]
+    del log
+    return [
+        value for value in alignment.packet_times_s.values() if math.isfinite(value)
+    ]
 
 
 def choose_time_reference(
@@ -411,13 +610,16 @@ def choose_time_reference(
         raise LogParseError("the log contains no finite timestamps")
 
     if requested == "raw":
-        return TimeReference(0.0, "Raw/aligned timestamp (s)", "raw clock time")
+        return TimeReference(
+            0.0, "Continuous recording timestamp (s)", "continuous recording clock"
+        )
 
     if requested == "launch":
         ascent_times = [
-            sample.timestamp_us / MICROSECONDS_PER_SECOND
+            alignment.packet_times_s[sample.packet_index]
             for sample in log.fsm
             if sample.state == FsmState.ASCENT
+            and sample.packet_index in alignment.packet_times_s
         ]
         if ascent_times:
             return TimeReference(
@@ -431,31 +633,14 @@ def choose_time_reference(
     )
 
 
-def _system_relative_time(timestamp_us: int, reference: TimeReference) -> float:
-    return timestamp_us / MICROSECONDS_PER_SECOND - reference.origin_s
-
-
-def _lsm_relative_time(
-    timestamp_s: float, alignment: ClockAlignment, reference: TimeReference
-) -> float:
-    return timestamp_s + alignment.offset_s - reference.origin_s
-
-
 def _packet_time_map(
     log: FlightLog, alignment: ClockAlignment, reference: TimeReference
 ) -> dict[int, float]:
-    times: dict[int, float] = {}
-    for sample in log.fsm:
-        times[sample.packet_index] = _system_relative_time(sample.timestamp_us, reference)
-    for sample in log.adis:
-        times[sample.packet_index] = _system_relative_time(sample.timestamp_us, reference)
-    for sample in log.altitude:
-        times[sample.packet_index] = _system_relative_time(sample.timestamp_us, reference)
-    for sample in log.lsm6dsv:
-        times[sample.packet_index] = _lsm_relative_time(
-            sample.sensor_timestamp_s, alignment, reference
-        )
-    return times
+    del log
+    return {
+        packet_index: timestamp_s - reference.origin_s
+        for packet_index, timestamp_s in alignment.packet_times_s.items()
+    }
 
 
 def _finite_pairs(
@@ -503,14 +688,13 @@ def create_visualization(
 
     import matplotlib.pyplot as plt
     from matplotlib.ticker import FuncFormatter
-    from matplotlib.widgets import Button, RangeSlider
+    from matplotlib.widgets import Button, RangeSlider, Slider
 
     figure, axes_array = plt.subplots(
         10,
         1,
-        figsize=(16, 21),
+        figsize=(16, 11),
         sharex=True,
-        gridspec_kw={"height_ratios": [0.8, 1.1, 1, 1, 1, 1, 0.9, 1, 1, 1]},
     )
     axes = list(axes_array)
     (
@@ -525,10 +709,6 @@ def create_visualization(
         lsm_gyro_axis,
         interval_axis,
     ) = axes
-
-    figure.subplots_adjust(
-        left=0.09, right=0.985, top=0.94, bottom=0.085, hspace=0.30
-    )
 
     packet_times = _packet_time_map(log, alignment, reference)
     finite_packet_times = [time for time in packet_times.values() if math.isfinite(time)]
@@ -592,7 +772,7 @@ def create_visualization(
     packet_axis.set_title("Packet coverage (one mark per packet)", loc="left")
 
     fsm_times = [
-        _system_relative_time(sample.timestamp_us, reference) for sample in log.fsm
+        packet_times.get(sample.packet_index, math.nan) for sample in log.fsm
     ]
     add_line(
         state_axis,
@@ -656,8 +836,7 @@ def create_visualization(
     command_axis.set_title("Control commands", loc="left")
 
     altitude_times = [
-        _system_relative_time(sample.timestamp_us, reference)
-        for sample in log.altitude
+        packet_times.get(sample.packet_index, math.nan) for sample in log.altitude
     ]
     add_line(
         altitude_axis,
@@ -669,7 +848,7 @@ def create_visualization(
     altitude_axis.set_title("LPS25HBTR altitude", loc="left")
 
     adis_times = [
-        _system_relative_time(sample.timestamp_us, reference) for sample in log.adis
+        packet_times.get(sample.packet_index, math.nan) for sample in log.adis
     ]
     for axis_name in ("x", "y", "z"):
         add_line(
@@ -713,8 +892,7 @@ def create_visualization(
     )
 
     lsm_times = [
-        _lsm_relative_time(sample.sensor_timestamp_s, alignment, reference)
-        for sample in log.lsm6dsv
+        packet_times.get(sample.packet_index, math.nan) for sample in log.lsm6dsv
     ]
     for axis_name in ("x", "y", "z"):
         add_line(
@@ -764,8 +942,6 @@ def create_visualization(
         "Recorded timestamp spacing (spikes reveal gaps; nonpositive values reveal regressions)",
         loc="left",
     )
-    interval_axis.set_xlabel(reference.axis_label)
-
     for axis in axes:
         axis.grid(True, which="both", linewidth=0.4, alpha=0.35)
         if not axis.lines:
@@ -777,6 +953,21 @@ def create_visualization(
                 ha="center",
                 va="center",
                 color="0.45",
+            )
+
+    segment_boundaries = [
+        timestamp_s - reference.origin_s
+        for timestamp_s in alignment.segment_start_times_s[1:]
+    ]
+    for axis in axes:
+        for boundary in segment_boundaries:
+            axis.axvline(
+                boundary,
+                color="0.35",
+                linewidth=0.8,
+                linestyle="--",
+                alpha=0.55,
+                label="_session_boundary",
             )
 
     legend_to_line: dict[Any, Any] = {}
@@ -801,7 +992,8 @@ def create_visualization(
         for log_type in LogType
     )
     figure.suptitle(
-        f"{log.path.name} — {log.packet_count:,} packets, {duration:.3f} s\n"
+        f"{log.path.name} — {log.packet_count:,} packets, {duration:.3f} s, "
+        f"{len(alignment.segment_start_times_s)} session(s)\n"
         f"{count_summary}",
         fontsize=13,
     )
@@ -809,20 +1001,21 @@ def create_visualization(
     alignment_note = ""
     if log.lsm6dsv:
         alignment_note = (
-            f"  LSM clock offset: {alignment.offset_s:+.6f} s "
+            f"  Median per-session LSM clock offset: {alignment.offset_s:+.6f} s "
             f"from {alignment.candidate_count} FIFO run(s)."
         )
-    figure.text(
-        0.09,
-        0.057,
-        "Wheel: zoom at cursor  •  Slider: select time window  •  "
+    instruction_text = figure.text(
+        0.13,
+        0.067,
+        "Wheel: scroll panels  •  Ctrl/Cmd+wheel: zoom time  •  "
+        "Bottom slider: select time window  •  "
         "Hover: inspect nearest sample  •  Click a legend item: show/hide  •  "
-        "Toolbar: pan/box zoom/export."
+        "Dashed lines: reboot/session boundaries  •  Toolbar: pan/box zoom/export."
         + alignment_note,
         fontsize=9,
     )
 
-    slider_axis = figure.add_axes((0.12, 0.025, 0.70, 0.018))
+    slider_axis = figure.add_axes((0.15, 0.027, 0.65, 0.018))
     time_slider = RangeSlider(
         slider_axis,
         "Time window",
@@ -833,6 +1026,103 @@ def create_visualization(
     )
     reset_axis = figure.add_axes((0.86, 0.018, 0.08, 0.035))
     reset_button = Button(reset_axis, "Full range")
+
+    panels_per_view = 4
+    last_first_panel = len(axes) - panels_per_view
+    panel_slider_axis = figure.add_axes((0.955, 0.14, 0.014, 0.74))
+    panel_slider = Slider(
+        panel_slider_axis,
+        "Panel",
+        1,
+        last_first_panel + 1,
+        valinit=1,
+        valstep=1,
+        valfmt="%0.0f",
+        orientation="vertical",
+    )
+    panel_slider_axis.invert_yaxis()
+
+    viewport_left = 0.13
+    viewport_right = 0.93
+    viewport_bottom = 0.12
+    viewport_top = 0.90
+    viewport_gap = 0.045
+    panel_height = (
+        viewport_top
+        - viewport_bottom
+        - viewport_gap * (panels_per_view - 1)
+    ) / panels_per_view
+    panel_positions = [
+        (
+            viewport_left,
+            viewport_top - (slot + 1) * panel_height - slot * viewport_gap,
+            viewport_right - viewport_left,
+            panel_height,
+        )
+        for slot in range(panels_per_view)
+    ]
+
+    def update_panel_view(first_panel_number: float) -> None:
+        first_panel = int(round(first_panel_number)) - 1
+        first_panel = max(0, min(last_first_panel, first_panel))
+        last_panel = first_panel + panels_per_view - 1
+        for index, axis in enumerate(axes):
+            is_visible = first_panel <= index <= last_panel
+            axis.set_visible(is_visible)
+            if not is_visible:
+                continue
+            slot = index - first_panel
+            axis.set_position(panel_positions[slot])
+            is_bottom_panel = index == last_panel
+            axis.tick_params(axis="x", labelbottom=is_bottom_panel)
+            axis.set_xlabel(reference.axis_label if is_bottom_panel else "")
+        figure.canvas.draw_idle()
+
+    panel_slider.on_changed(update_panel_view)
+    update_panel_view(1)
+
+    def prepare_complete_export() -> Callable[[], None]:
+        """Temporarily lay out every panel for command-line static export."""
+
+        original_size = tuple(figure.get_size_inches())
+        selected_first_panel = panel_slider.val
+        instruction_text.set_visible(False)
+        slider_axis.set_visible(False)
+        reset_axis.set_visible(False)
+        panel_slider_axis.set_visible(False)
+        figure.set_size_inches(16, 24, forward=False)
+
+        export_left = 0.10
+        export_right = 0.98
+        export_bottom = 0.025
+        export_top = 0.95
+        export_gap = 0.013
+        export_height = (
+            export_top - export_bottom - export_gap * (len(axes) - 1)
+        ) / len(axes)
+        for index, axis in enumerate(axes):
+            axis.set_visible(True)
+            axis.set_position(
+                (
+                    export_left,
+                    export_top - (index + 1) * export_height - index * export_gap,
+                    export_right - export_left,
+                    export_height,
+                )
+            )
+            is_bottom_panel = index == len(axes) - 1
+            axis.tick_params(axis="x", labelbottom=is_bottom_panel)
+            axis.set_xlabel(reference.axis_label if is_bottom_panel else "")
+
+        def restore_viewport() -> None:
+            figure.set_size_inches(*original_size, forward=False)
+            instruction_text.set_visible(True)
+            slider_axis.set_visible(True)
+            reset_axis.set_visible(True)
+            panel_slider_axis.set_visible(True)
+            update_panel_view(selected_first_panel)
+
+        return restore_viewport
 
     axes[0].set_xlim(time_min, time_max)
 
@@ -849,9 +1139,21 @@ def create_visualization(
 
     reset_button.on_clicked(reset_time_window)
 
-    def scroll_zoom(event: Any) -> None:
+    def scroll_panels_or_zoom(event: Any) -> None:
         if event.inaxes not in axes or event.xdata is None:
             return
+
+        modifier = (event.key or "").lower()
+        if modifier not in {"control", "ctrl", "cmd", "command", "super"}:
+            direction = -1 if event.button == "up" else 1
+            new_first_panel = int(round(panel_slider.val)) + direction
+            new_first_panel = max(
+                1, min(last_first_panel + 1, new_first_panel)
+            )
+            if new_first_panel != int(round(panel_slider.val)):
+                panel_slider.set_val(new_first_panel)
+            return
+
         current_min, current_max = axes[0].get_xlim()
         scale = 0.80 if event.button == "up" else 1.25
         new_min = event.xdata - (event.xdata - current_min) * scale
@@ -901,7 +1203,7 @@ def create_visualization(
         axis = event.inaxes
         best: tuple[float, Any, int] | None = None
         for line in axis.lines:
-            if not line.get_visible():
+            if not line.get_visible() or line.get_label() == "_session_boundary":
                 continue
             x_values = line.get_xdata(orig=False)
             y_values = line.get_ydata(orig=False)
@@ -939,7 +1241,7 @@ def create_visualization(
         annotation.set_visible(True)
         figure.canvas.draw_idle()
 
-    figure.canvas.mpl_connect("scroll_event", scroll_zoom)
+    figure.canvas.mpl_connect("scroll_event", scroll_panels_or_zoom)
     figure.canvas.mpl_connect("pick_event", toggle_legend_item)
     figure.canvas.mpl_connect("motion_notify_event", hover_nearest_sample)
 
@@ -948,7 +1250,14 @@ def create_visualization(
         manager.set_window_title(f"Flight log: {log.path.name}")
 
     # Keep widgets alive for as long as the figure is alive.
-    figure._flight_log_widgets = (time_slider, reset_button)  # type: ignore[attr-defined]
+    figure._flight_log_widgets = (  # type: ignore[attr-defined]
+        time_slider,
+        reset_button,
+        panel_slider,
+    )
+    figure._flight_log_prepare_complete_export = (  # type: ignore[attr-defined]
+        prepare_complete_export
+    )
     return figure
 
 
@@ -956,8 +1265,22 @@ def print_summary(
     log: FlightLog, alignment: ClockAlignment, reference: TimeReference
 ) -> None:
     print(f"Parsed {log.packet_count:,} packets from {log.path} ({log.byte_count:,} bytes)")
+    final_record = log.records[-1]
+    final_byte = final_record.byte_offset + PACKET_STRUCTS[final_record.log_type].size
+    print(f"Last decoded packet ends at byte {final_byte:,} of {log.byte_count:,}")
+    print(f"Detected {len(alignment.segment_start_times_s)} boot/session segment(s)")
     for log_type in LogType:
         print(f"  {PACKET_DISPLAY_NAMES[log_type]:12s} {log.count(log_type):10,d}")
+    if log.fsm:
+        print("FSM state counts:")
+        for state in FsmState:
+            count = sum(sample.state == state for sample in log.fsm)
+            print(f"  {state.name:16s} {count:10,d}")
+        if not any(sample.state == FsmState.ASCENT for sample in log.fsm):
+            print(
+                "Warning: the decoded file contains no FSM ASCENT packets",
+                file=sys.stderr,
+            )
     print(f"Time origin: {reference.description}")
     if log.lsm6dsv:
         uncertainty = ""
@@ -967,7 +1290,7 @@ def print_summary(
                 f"{alignment.median_absolute_deviation_s:.6f} s"
             )
         print(
-            f"LSM6DSV clock alignment: {alignment.offset_s:+.6f} s "
+            f"Median per-session LSM6DSV clock alignment: {alignment.offset_s:+.6f} s "
             f"from {alignment.candidate_count} FIFO run(s){uncertainty}"
         )
     for warning in log.warnings:
@@ -988,7 +1311,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default="launch",
         help=(
             "x-axis origin: first ASCENT packet when available (launch, default), "
-            "first sample, or unshifted raw/aligned clock"
+            "first sample, or the unshifted continuous recording clock"
         ),
     )
     parser.add_argument(
@@ -1011,7 +1334,10 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--salvage-truncated-tail",
         action="store_true",
-        help="plot complete packets before an incomplete final packet",
+        help=(
+            "recover after damaged bytes by requiring a plausible run of packets; "
+            "all skipped or ignored bytes are reported"
+        ),
     )
     return parser.parse_args(argv)
 
@@ -1054,7 +1380,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         figure = create_visualization(log, alignment, reference)
         print_summary(log, alignment, reference)
         if args.save is not None:
-            figure.savefig(args.save, dpi=args.dpi, bbox_inches="tight")
+            prepare_export = figure._flight_log_prepare_complete_export  # type: ignore[attr-defined]
+            restore_viewport = prepare_export()
+            try:
+                figure.savefig(args.save, dpi=args.dpi, bbox_inches="tight")
+            finally:
+                restore_viewport()
             print(f"Saved {args.save}")
         if not args.no_show:
             plt.show()

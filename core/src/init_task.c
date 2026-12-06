@@ -46,7 +46,7 @@ static void init(void) {
         SERVO_MAX_PULSE_WIDTH_US,
         false
     ) || !servo_enable(&servo_pitch)) { init_failed("Pitch servo initialization failed.\r\n"); } 
-    servo_set_zero(&servo_pitch, 1445);
+    servo_set_zero(&servo_pitch, 1600);
 
     if (!servo_init(&servo_yaw,
         &servo_tim,
@@ -57,7 +57,7 @@ static void init(void) {
         SERVO_MAX_PULSE_WIDTH_US,
         false
     ) || !servo_enable(&servo_yaw)) { init_failed("Yaw servo initialization failed.\r\n"); }
-    servo_set_zero(&servo_yaw, 1585);
+    servo_set_zero(&servo_yaw, 1450);
     
     if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) { init_failed("Buzzer initialization failed.\r\n"); }
  

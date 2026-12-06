@@ -2,7 +2,7 @@
 #include "mfc.h"
 #include <stdio.h>
 
-#define MFC_VREF            3.3f //ADC Reference Value
+#define MFC_VREF            3.0f //ADC Reference Value
 #define MFC_I_ZERO_OFFSET_V 0.0f
 
 //ADC (Digital number) * Vref/2^N

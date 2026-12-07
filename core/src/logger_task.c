@@ -15,10 +15,12 @@
 
 #include "lfs_app.h"
 #include "port.h"
+#include "w25q.h"
 #include "w25q_lfs.h"
 
 #define CHUNK_SIZE      4096u   // most bytes written to the file at once
 #define SYNC_MS         1000u   // a power cut loses at most this much
+#define RETRY_MS        50u     // after a flash error: wait this long before reopening
 #define BLOCK_BYTES     4096u   // one littlefs block = one flash sector
 #define RESERVE_BLOCKS  LOGGER_RESERVE_BLOCKS   // stop this many blocks before full; give room for final sync/close when chip is full
 
@@ -42,8 +44,10 @@ static struct {
     volatile bool started;    // logger task has run at least once
     volatile bool paused;
     volatile bool paused_ack;
-    volatile bool stopped;     // logger has stopped; a write failed maybe have happened (chip full)
+    volatile bool stopped;     // logger has stopped: the chip is (nearly) full
     volatile uint32_t dropped; // write calls refused: the buffer was full
+    volatile uint32_t errors;  // flash errors since boot (logging went on after each)
+    volatile int last_error;   // the last one, LFS_ERR_* (0: none yet)
 
     /* Logger task only */
     lfs_file_t file;
@@ -107,15 +111,49 @@ void logger_status(logger_status_t *out)
     out->queued        = (uint32_t)xStreamBufferBytesAvailable(sb);
 }
 
-/** Close the file and stop writing until logger_resume() */
-static void stop_logging(int err)
+/**
+ * Makes the OCTOSPI usable again after an error. A HAL timeout leaves the handle
+ * in HAL_OSPI_STATE_ERROR: every later HAL_OSPI_Command fails, and HAL_OSPI_Abort()
+ * refuses that state. So abort the peripheral by hand and mark the handle ready.
+ */
+static void reset_ospi(void)
+{
+    // TODO: check if there is more standard way to do this
+    WITH_OSPI(w25q,
+        if (ospi != NULL && ospi->State != HAL_OSPI_STATE_READY) {
+            SET_BIT(ospi->Instance->CR, OCTOSPI_CR_ABORT);
+            const uint32_t t0 = HAL_GetTick();
+            while (READ_BIT(ospi->Instance->CR, OCTOSPI_CR_ABORT) != 0U && HAL_GetTick() - t0 < 10u) {
+            }
+            __HAL_OSPI_CLEAR_FLAG(ospi, HAL_OSPI_FLAG_TE | HAL_OSPI_FLAG_TC | HAL_OSPI_FLAG_SM | HAL_OSPI_FLAG_TO);
+            ospi->ErrorCode = HAL_OSPI_ERROR_NONE;
+            ospi->State     = HAL_OSPI_STATE_READY;
+        }
+    );
+}
+
+/**
+ * A write or sync failed: close the file (littlefs drops what was written since
+ * the last sync). A full chip stops the logger; any other error resets the flash
+ * and the task reopens log.bin on its next loop, so logging goes on.
+ */
+static void handle_error(int err)
 {
     (void)lfs_file_close(&lfs, &logger.file);
-    logger.stopped = true;
+    logger.is_open = false;
+    logger.errors = logger.errors + 1u;
+    logger.last_error = err;
 
-    char msg[96];
-    npf_snprintf(msg, sizeof msg, "logger: write failed (error %d%s), logging stopped\r\n",
-             err, err == LFS_ERR_NOSPC ? ", flash full" : "");
+    char msg[112];
+    if (err == LFS_ERR_NOSPC) {
+        logger.stopped = true;   // chip full
+        npf_snprintf(msg, sizeof msg, "logger: flash full (error %d), logging stopped\r\n", err);
+    } else {
+        reset_ospi();
+        (void)w25q_init(); // software reset + QE again, in case the chip got confused
+        npf_snprintf(msg, sizeof msg, "logger: flash error %d (%lu so far), reopening\r\n",
+                     err, (unsigned long)logger.errors);
+    }
     WITH_UART(debug,
         HAL_UART_Transmit(uart, (const uint8_t *)msg, (uint16_t)strlen(msg), HAL_MAX_DELAY);
     );
@@ -150,10 +188,11 @@ void logger_task(void *params)
         } else if (!logger.is_open && !logger.stopped && lfs_mounted) {
             logger.is_open = lfs_file_opencfg(&lfs, &logger.file, LOGGER_FILE,
                                               LFS_O_WRONLY | LFS_O_CREAT | LFS_O_APPEND, &file_cfg) == 0;
-            logger.stopped = !logger.is_open;
             if (logger.is_open) {
                 start_budget();
                 logger.last_sync = xTaskGetTickCount();
+            } else {
+                vTaskDelay(pdMS_TO_TICKS(RETRY_MS)); // flash not ready yet; try again
             }
         }
 
@@ -162,8 +201,7 @@ void logger_task(void *params)
         if (n > 0u && logger.is_open) {
             const lfs_ssize_t w = lfs_file_write(&lfs, &logger.file, chunk, (lfs_size_t)n); // not open: bytes are dropped
             if (w < 0) {
-                stop_logging((int)w);
-                logger.is_open = false;
+                handle_error((int)w);
             } else {
                 logger.bytes_written += (uint32_t)n;
             }
@@ -174,8 +212,7 @@ void logger_task(void *params)
         if (logger.is_open && now - logger.last_sync >= pdMS_TO_TICKS(SYNC_MS)) {
             const int err = lfs_file_sync(&lfs, &logger.file);
             if (err < 0) {
-                stop_logging(err);
-                logger.is_open = false;
+                handle_error(err);
             } else {
                 logger.syncs++;
             }

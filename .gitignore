@@ -1,6 +1,7 @@
 # Build and setting folders
 build/
 .vscode
+.idea
 
 # Cache files
 **/.DS_Store

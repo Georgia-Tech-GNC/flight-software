@@ -22,6 +22,7 @@
 #include "usbd_storage_if.h"
 
 /* USER CODE BEGIN INCLUDE */
+#include "usb_msc.h"   // the W25Q flash as a read-only USB drive (drivers/w25q)
 
 /* USER CODE END INCLUDE */
 
@@ -179,7 +180,6 @@ int8_t STORAGE_Init_HS(uint8_t lun)
 {
   /* USER CODE BEGIN 9 */
   UNUSED(lun);
-
   return (USBD_OK);
   /* USER CODE END 9 */
 }
@@ -195,9 +195,8 @@ int8_t STORAGE_GetCapacity_HS(uint8_t lun, uint32_t *block_num, uint16_t *block_
 {
   /* USER CODE BEGIN 10 */
   UNUSED(lun);
-
-  *block_num  = STORAGE_BLK_NBR;
-  *block_size = STORAGE_BLK_SIZ;
+  *block_num  = usb_msc_block_count();     // 16 MB / 512 = 32768
+  *block_size = USB_MSC_BLOCK_SIZE;        // 512
   return (USBD_OK);
   /* USER CODE END 10 */
 }
@@ -211,8 +210,7 @@ int8_t STORAGE_IsReady_HS(uint8_t lun)
 {
   /* USER CODE BEGIN 11 */
   UNUSED(lun);
-
-  return (USBD_OK);
+  return usb_msc_ready() ? USBD_OK : USBD_FAIL;
   /* USER CODE END 11 */
 }
 
@@ -224,7 +222,8 @@ int8_t STORAGE_IsReady_HS(uint8_t lun)
 int8_t STORAGE_IsWriteProtected_HS(uint8_t lun)
 {
   /* USER CODE BEGIN 12 */
-  return (USBD_OK);
+  UNUSED(lun);
+  return 0; // not write-protected
   /* USER CODE END 12 */
 }
 
@@ -240,11 +239,7 @@ int8_t STORAGE_Read_HS(uint8_t lun, uint8_t *buf, uint32_t blk_addr, uint16_t bl
 {
   /* USER CODE BEGIN 13 */
   UNUSED(lun);
-  UNUSED(buf);
-  UNUSED(blk_addr);
-  UNUSED(blk_len);
-
-  return (USBD_OK);
+  return usb_msc_read(buf, blk_addr, blk_len) == 0 ? USBD_OK : USBD_FAIL;
   /* USER CODE END 13 */
 }
 
@@ -259,12 +254,7 @@ int8_t STORAGE_Read_HS(uint8_t lun, uint8_t *buf, uint32_t blk_addr, uint16_t bl
 int8_t STORAGE_Write_HS(uint8_t lun, uint8_t *buf, uint32_t blk_addr, uint16_t blk_len)
 {
   /* USER CODE BEGIN 14 */
-  UNUSED(lun);
-  UNUSED(buf);
-  UNUSED(blk_addr);
-  UNUSED(blk_len);
-
-  return (USBD_OK);
+  return usb_msc_write(buf, blk_addr, blk_len) == 0 ? USBD_OK : USBD_FAIL;
   /* USER CODE END 14 */
 }
 

@@ -7,6 +7,7 @@ cmake --build --preset $1 --target renode-test
 
 cppcheck \
         --project=build/$1/compile_commands.json \
+        --check-level=exhaustive \
         --enable=all \
         --suppress=missingIncludeSystem \
         --suppress=missingInclude \
@@ -14,4 +15,4 @@ cppcheck \
         --suppress=unmatchedSuppression \
         --suppress=checkersReport \
         --error-exitcode=1 \
-        -i targets -i lib/FreeRTOS-Kernel -i lib/CMSIS-DSP -i lib/nanoprintf
+        -i targets -i lib/FreeRTOS-Kernel -i lib/CMSIS-DSP -i lib/nanoprintf -i lib/littlefs

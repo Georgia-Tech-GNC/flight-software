@@ -5,6 +5,8 @@
 #include "task.h"
 #include "servo.h"
 
+#include "lfs_app.h"
+
 static bool init(void);
 
 servo_t servo_pitch;
@@ -29,6 +31,11 @@ void init_task(void *_params) {
             HAL_UART_Transmit(uart, (uint8_t *) "Failed to initialize.\r\n", 23, HAL_MAX_DELAY);
         );
     }
+
+    // mount and pre-erase flash
+    lfs_start();
+    vTaskResume(logger_task_handle);
+    vTaskResume(console_task_handle);
 
     vTaskDelete(NULL);
 }
@@ -67,6 +74,5 @@ bool init(void) {
     if (!rgb_led_init(&rgb_led)) {
         return false;
     }
-
     return true;
 }

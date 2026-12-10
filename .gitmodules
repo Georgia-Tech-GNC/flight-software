@@ -13,3 +13,6 @@
 [submodule "lib/renode"]
 	path = lib/renode
 	url = https://github.com/Georgia-Tech-GNC/renode.git
+[submodule "lib/littlefs"]
+	path = lib/littlefs
+	url = https://github.com/littlefs-project/littlefs.git

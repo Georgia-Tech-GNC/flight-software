@@ -1,10 +1,13 @@
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.25)
 cmake_policy(SET CMP0135 NEW)
 
 ################################## CMake Top-Level Project Settings ##################################
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Debug")
@@ -15,11 +18,15 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
 
 project(flight-software)
 add_executable(${CMAKE_PROJECT_NAME} "")
-set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE C)
 
 set(WARNING_FLAGS "-Wall" "-Wextra" "-Wpedantic" "-Wshadow" "-fanalyzer")
 list(APPEND WARNING_FLAGS "-Wconversion" "-Wcast-align" "-Wcast-qual" "-Wdouble-promotion" "-Wsign-conversion")
-list(APPEND WARNING_FLAGS "-Wformat=2" "-Wundef" "-Wstrict-prototypes" "-Wmissing-prototypes" "-Wpointer-arith")
+list(APPEND WARNING_FLAGS "-Wformat=2" "-Wundef" "-Wpointer-arith")
+
+set(C_WARNING_FLAGS "-Wstrict-prototypes" "-Wmissing-prototypes")
+set(CXX_WARNING_FLAGS "-Wnon-virtual-dtor" "-Woverloaded-virtual" "-Wsuggest-override")
+list(APPEND CXX_WARNING_FLAGS "-Wold-style-cast" "-Wzero-as-null-pointer-constant" "-Wextra-semi")
+list(APPEND CXX_WARNING_FLAGS "-Wvla" "-Walloca" "-Wextra-semi")
 
 set(STRICT_WARNINGS_WHITELIST) # List of source files where all warnings should be applied
 
@@ -32,7 +39,12 @@ add_subdirectory(drivers)
 add_subdirectory(lib)
 add_subdirectory(tests)
 
-set_source_files_properties(${STRICT_WARNINGS_WHITELIST} PROPERTIES COMPILE_OPTIONS "${WARNING_FLAGS}")
+set_property(
+    SOURCE ${STRICT_WARNINGS_WHITELIST} APPEND PROPERTY COMPILE_OPTIONS
+    ${WARNING_FLAGS}
+    "$<$<COMPILE_LANGUAGE:C>:${C_WARNING_FLAGS}>"
+    "$<$<COMPILE_LANGUAGE:CXX>:${CXX_WARNING_FLAGS}>"
+)
 
 ############################################# Build Docs #############################################
 find_package(Doxygen)
@@ -52,6 +64,16 @@ if(Doxygen_FOUND)
     set(DOXYGEN_QUIET YES)
     set(DOXYGEN_OPTIMIZE_OUTPUT_FOR_C YES)
     set(DOXYGEN_GENERATE_LATEX NO)
+    set(DOXYGEN_WARN_LAYOUT_FILE NO)
+    set(DOXYGEN_PREDEFINED
+        "INCLUDE_vTaskDelay=1"
+        "INCLUDE_xTaskDelayUntil=1"
+        "INCLUDE_vTaskDelete=1"
+        "INCLUDE_vTaskSuspend=1"
+        "INCLUDE_uxTaskPriorityGet=1"
+        "INCLUDE_vTaskPrioritySet=1"
+        "configUSE_TASK_NOTIFICATIONS=1"
+    )
     set(DOXYGEN_HTML_EXTRA_STYLESHEET "${DOXYGEN_THEME_DIR}/doxygen-awesome.css")
  
     doxygen_add_docs(

@@ -17,7 +17,7 @@ target_include_directories(CMSISDSP SYSTEM INTERFACE ${CMSISDSP_INCLUDE_DIRS})
 target_link_libraries(${CMAKE_PROJECT_NAME} CMSISDSP)
 
 ############################################## FreeRTOS ##############################################
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/FreeRTOS-Kernel)
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/FreeRTOS-Kernel SYSTEM)
 
 ########################################### Ground Station ###########################################
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/ground-station)

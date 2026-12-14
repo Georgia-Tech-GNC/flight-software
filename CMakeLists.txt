@@ -31,6 +31,7 @@ list(APPEND CXX_WARNING_FLAGS "-Wvla" "-Walloca" "-Wextra-semi")
 set(STRICT_WARNINGS_WHITELIST) # List of source files where all warnings should be applied
 
 enable_language(C ASM)
+set_target_properties(flight-software PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE) # enable LTO in release mode
 
 ########################################## Build Submodules ##########################################
 add_subdirectory(targets)
@@ -72,13 +73,14 @@ if(Doxygen_FOUND)
         "INCLUDE_vTaskSuspend=1"
         "INCLUDE_uxTaskPriorityGet=1"
         "INCLUDE_vTaskPrioritySet=1"
+        "INCLUDE_xTaskResumeFromISR=1"
         "configUSE_TASK_NOTIFICATIONS=1"
     )
     set(DOXYGEN_HTML_EXTRA_STYLESHEET "${DOXYGEN_THEME_DIR}/doxygen-awesome.css")
- 
+
     doxygen_add_docs(
         generate_docs
-        ${PROJECT_SOURCE_DIR}/core 
+        ${PROJECT_SOURCE_DIR}/core
         ALL
         COMMENT "Generating API documentation with Doxygen"
     )

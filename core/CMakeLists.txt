@@ -1,13 +1,14 @@
 # When adding new source files to core, make sure to add those files to this list
 set(CORE_SOURCES
-    src/example_task.c
-    src/init_task.c
-    src/shared_main.c
+    src/example_task.cpp
+    src/init_task.cpp
+    src/shared_main.cpp
 )
 
 # When adding new include's directories to core, make sure to add those files to this list 
 set(CORE_INCLUDES
-    include/
+    include
+    rtos_wrappers
 )
 
 target_sources(${CMAKE_PROJECT_NAME} PUBLIC ${CORE_SOURCES})

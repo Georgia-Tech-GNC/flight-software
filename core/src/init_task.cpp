@@ -1,9 +1,12 @@
-#include "port.h"
-#include "init_task.h"
-#include "tasks.h"
-#include "FreeRTOS.h"
-#include "task.h"
-#include "servo.h"
+extern "C" {
+    #include "port.h"
+    #include "servo.h"
+    #include "rgb_led.h"
+}
+
+#include <utility>
+#include "freertos.hpp"
+#include "globals.hpp"
 
 static bool init(void);
 
@@ -11,26 +14,26 @@ servo_t servo_pitch;
 servo_t servo_yaw;
 rgb_led_t rgb_led;
 
-void init_task(void *_params) {
+[[noreturn]] void init_task_entry_point(void *_params) {
     UNUSED(_params);
 
     WITH_UART(debug,
-        HAL_UART_Transmit(uart, (uint8_t *) "Initializing...\r\n", 17, HAL_MAX_DELAY);
+        HAL_UART_Transmit(uart, reinterpret_cast<const std::uint8_t*>("Initializing...\r\n"), 17, HAL_MAX_DELAY);
     );
 
     if (init()) {
         WITH_UART(debug,
-            HAL_UART_Transmit(uart, (uint8_t *) "Done initializing.\r\n", 20, HAL_MAX_DELAY);
+            HAL_UART_Transmit(uart, reinterpret_cast<const std::uint8_t*>("Done initializing.\r\n"), 20, HAL_MAX_DELAY);
         );
-
-        vTaskResume(example_task_handle);
+        other_task.resume();
+        example_task.resume();
     } else {
         WITH_UART(debug,
-            HAL_UART_Transmit(uart, (uint8_t *) "Failed to initialize.\r\n", 23, HAL_MAX_DELAY);
+            HAL_UART_Transmit(uart, reinterpret_cast<const std::uint8_t*>("Failed to initialize.\r\n"), 23, HAL_MAX_DELAY);
         );
     }
 
-    vTaskDelete(NULL);
+    FreeRTOS::this_task::destroy();
 }
 
 bool init(void) {
@@ -57,7 +60,7 @@ bool init(void) {
     )) {
         return false;
     }
-    
+
     rgb_led.htim = &rgb_led_tim;
     rgb_led.ch_r = rgb_led_red_tim_channel;
     rgb_led.ch_g = rgb_led_green_tim_channel;

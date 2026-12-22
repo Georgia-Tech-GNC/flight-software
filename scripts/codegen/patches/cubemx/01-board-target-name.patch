@@ -15,5 +15,5 @@
  
  # Add the map file to the list of files to be removed with 'clean' target
 -set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES ADDITIONAL_CLEAN_FILES ${CMAKE_PROJECT_NAME}.map)
-+set_target_properties(mfc PROPERTIES ADDITIONAL_CLEAN_FILES ${CMAKE_PROJECT_NAME}.map)
++set_target_properties(mfc PROPERTIES ADDITIONAL_CLEAN_FILES ${CMAKE_BINARY_DIR}/${CMAKE_PROJECT_NAME}.map)
  

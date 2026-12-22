@@ -9,7 +9,7 @@ if (NOT "${TARGET}" IN_LIST TARGETS)
     list(JOIN TARGETS ", " TARGETS_TEXT)
     message(FATAL_ERROR "Unknown target: '${TARGET}'. Set TARGET to one of: ${TARGETS_TEXT}")
 endif()
-message("Selected target board: ${TARGET}")
+message("Selected target: ${TARGET}")
 
 set(TARGET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${TARGET}")
 
@@ -32,9 +32,8 @@ add_custom_target(autogen_platform
     BYPRODUCTS
         ${TARGET_DIR}/Core/Src/isr.c
         ${TARGET_DIR}/Core/Inc/isr.h
-        ${TARGET_DIR}/Core/Inc/port.c
+        ${TARGET_DIR}/Core/Src/port.c
         ${TARGET_DIR}/Core/Inc/port.h
-        ${TARGET_DIR}/Core/Src/stm32h7xx_it.h
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
     COMMENT "Autogenerating platform..."
     VERBATIM

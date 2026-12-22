@@ -95,7 +95,7 @@ target_link_directories(mfc PRIVATE ${MX_LINK_DIRS})
 target_link_libraries(mfc ${MX_LINK_LIBS})
 
 # Add the map file to the list of files to be removed with 'clean' target
-set_target_properties(mfc PROPERTIES ADDITIONAL_CLEAN_FILES ${CMAKE_PROJECT_NAME}.map)
+set_target_properties(mfc PROPERTIES ADDITIONAL_CLEAN_FILES ${CMAKE_BINARY_DIR}/${CMAKE_PROJECT_NAME}.map)
 
 # Validate that STM32CubeMX code is compatible with C standard
 if((CMAKE_C_STANDARD EQUAL 90) OR (CMAKE_C_STANDARD EQUAL 99))

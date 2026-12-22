@@ -9,7 +9,7 @@ if (NOT "${TARGET}" IN_LIST TARGETS)
     list(JOIN TARGETS ", " TARGETS_TEXT)
     message(FATAL_ERROR "Unknown target: '${TARGET}'. Set TARGET to one of: ${TARGETS_TEXT}")
 endif()
-message("Selected target board: ${TARGET}")
+message("Selected target: ${TARGET}")
 
 add_subdirectory(${TARGET})
 

@@ -146,7 +146,7 @@ void UsageFault_Handler(void)
 /**
   * @brief This function handles System service call via SWI instruction.
   */
-// SVC_Handler removed by lib/scripts/fix_cubemx_autogen.py
+// SVC_Handler removed by scripts/codegen/patches/cubemx/02-remove-freertos-isrs.patch
 
 /**
   * @brief This function handles Debug monitor.
@@ -164,12 +164,12 @@ void DebugMon_Handler(void)
 /**
   * @brief This function handles Pendable request for system service.
   */
-// PendSV_Handler removed by lib/scripts/fix_cubemx_autogen.py
+// PendSV_Handler removed by scripts/codegen/patches/cubemx/02-remove-freertos-isrs.patch
 
 /**
   * @brief This function handles System tick timer.
   */
-// SysTick_Handler removed by lib/scripts/fix_cubemx_autogen.py
+// SysTick_Handler removed by scripts/codegen/patches/cubemx/02-remove-freertos-isrs.patch
 
 /******************************************************************************/
 /* STM32H7xx Peripheral Interrupt Handlers                                    */

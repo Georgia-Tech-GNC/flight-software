@@ -4,18 +4,24 @@ Suite Teardown      Teardown
 Test Setup          Reset Emulation
 Test Teardown       Test Teardown
 Resource            ${RENODEKEYWORDS}
-Library             ConfigLoader.py
+Library             Collections
 
 *** Test Cases ***
 Verify Initialization
-    Load Config    ${PLATFORM_YAML}
     Execute Command    path add @${PROJECT_ROOT}
-    Execute Command    include @${INIT_RESC_FILE}
+    Execute Command    include @${LOAD_RESC}
 
-    Execute Command    sysbus LoadELF @${FIRMWARE_ELF}
-    
-    Create Terminal Tester    sysbus.${uart[0]['renode_uart_id']}
+    # Create every board's tester before starting, so no output is missed
+    @{platform_yamls}=    Evaluate    $PLATFORM_YAMLS.split()
+    @{testers}=    Create List
+    FOR    ${platform_yaml}    IN    @{platform_yamls}
+        ${platform}=    Evaluate    yaml.safe_load(pathlib.Path($platform_yaml).read_text())
+        ${tester}=    Create Terminal Tester    sysbus.${platform['uart'][0]['renode_uart_id']}    machine=${platform['name']}
+        Append To List    ${testers}    ${tester}
+    END
     Start Emulation
 
-    Wait For Line On Uart    Initializing...
-    Wait For Line On Uart    Done initializing.
+    FOR    ${tester}    IN    @{testers}
+        Wait For Line On Uart    Initializing...    testerId=${tester}
+        Wait For Line On Uart    Done initializing.    testerId=${tester}
+    END

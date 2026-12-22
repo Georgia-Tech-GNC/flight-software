@@ -25,18 +25,11 @@ set_property(GLOBAL PROPERTY FREERTOS_PORT "GCC_ARM_CM7")
 set_property(GLOBAL PROPERTY FREERTOS_CONFIG_DIR "${TARGET_DIR}/Core/Inc")
 set_property(GLOBAL PROPERTY CMSISCORE "${TARGET_DIR}/Drivers/CMSIS")
 
-find_program(UV_EXECUTABLE uv REQUIRED)
-add_custom_target(autogen_platform
-    COMMAND ${UV_EXECUTABLE} run --project "${CMAKE_SOURCE_DIR}" 
-        python "${CMAKE_SOURCE_DIR}/scripts/codegen/codegen.py" "${TARGET_DIR}" 
-    BYPRODUCTS
-        ${TARGET_DIR}/Core/Src/isr.c
-        ${TARGET_DIR}/Core/Inc/isr.h
-        ${TARGET_DIR}/Core/Src/port.c
-        ${TARGET_DIR}/Core/Inc/port.h
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    COMMENT "Autogenerating platform..."
-    VERBATIM
+add_autogen_platform(mfc "${TARGET_DIR}"
+    Core/Inc/port.h
+    Core/Src/port.c
+    Core/Inc/isr.h
+    Core/Src/isr.c
 )
 
 # Mark cubemx as a system header to avoid warnings when including it

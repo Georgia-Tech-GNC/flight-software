@@ -11,7 +11,15 @@ if (NOT "${TARGET}" IN_LIST TARGETS)
 endif()
 message("Selected target: ${TARGET}")
 
+set(TARGET_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${TARGET}")
+
 add_subdirectory(${TARGET})
 
+# Mark cubemx as a system header to avoid warnings when including it
+get_target_property(CUBEMX_INCLUDES telemetry INCLUDE_DIRECTORIES)
+target_include_directories(telemetry SYSTEM PRIVATE ${CUBEMX_INCLUDES})
+
+add_autogen_platform(telemetry "${TARGET_DIR}" port.h)
+
 # Global properties read by lib/
-set_property(GLOBAL PROPERTY CMSISCORE "${CMAKE_CURRENT_SOURCE_DIR}/${TARGET}/arch/cmsis/CMSIS/Core")
+set_property(GLOBAL PROPERTY CMSISCORE "${TARGET_DIR}/arch/cmsis/CMSIS/Core")

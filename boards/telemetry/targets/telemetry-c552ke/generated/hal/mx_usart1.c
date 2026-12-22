@@ -66,23 +66,11 @@ hal_uart_handle_t *mx_usart1_uart_init(void)
 
   /* ### USART1 GPIO Configuration ########################### */
   /* GPIO Clocks activation */
-  HAL_RCC_GPIOA_EnableClock();
-
   HAL_RCC_GPIOB_EnableClock();
 
+  HAL_RCC_GPIOA_EnableClock();
+
   hal_gpio_config_t  gpio_config;
-
-  /**
-    [GPIO Pin] ------> [Signal Name]
-
-       PA9     ------>   USART1_TX
-    **/
-  gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
-  gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
-  gpio_config.pull        = HAL_GPIO_PULL_UP;
-  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_LOW;
-  gpio_config.alternate   = HAL_GPIO_AF_7;
-  HAL_GPIO_Init(HAL_GPIOA, HAL_GPIO_PIN_9, &gpio_config);
 
   /**
     [GPIO Pin] ------> [Signal Name]
@@ -96,6 +84,18 @@ hal_uart_handle_t *mx_usart1_uart_init(void)
   gpio_config.alternate   = HAL_GPIO_AF_4;
   HAL_GPIO_Init(HAL_GPIOB, HAL_GPIO_PIN_15, &gpio_config);
 
+  /**
+    [GPIO Pin] ------> [Signal Name]
+
+       PA9     ------>   USART1_TX
+    **/
+  gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
+  gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
+  gpio_config.pull        = HAL_GPIO_PULL_UP;
+  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_LOW;
+  gpio_config.alternate   = HAL_GPIO_AF_7;
+  HAL_GPIO_Init(HAL_GPIOA, HAL_GPIO_PIN_9, &gpio_config);
+
   return &hUSART1;
 }
 
@@ -107,11 +107,11 @@ void mx_usart1_uart_deinit(void)
 
   HAL_RCC_USART1_DisableClock();
 
-  /* De-initialize all GPIOA pins associated with USART1 */
-  HAL_GPIO_DeInit(HAL_GPIOA, HAL_GPIO_PIN_9);
-
   /* De-initialize all GPIOB pins associated with USART1 */
   HAL_GPIO_DeInit(HAL_GPIOB, HAL_GPIO_PIN_15);
+
+  /* De-initialize all GPIOA pins associated with USART1 */
+  HAL_GPIO_DeInit(HAL_GPIOA, HAL_GPIO_PIN_9);
 }
 hal_uart_handle_t *mx_usart1_uart_gethandle(void)
 {

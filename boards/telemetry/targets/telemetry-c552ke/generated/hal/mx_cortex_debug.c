@@ -42,26 +42,14 @@ system_status_t mx_cortex_debug_init(void)
   /**
     [GPIO Pin] ------> [Signal Name]
 
-       PA13    ------>   DEBUG_JTMS
+       PA14    ------>   DEBUG_JTCK
     **/
   gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
   gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
-  gpio_config.pull        = HAL_GPIO_PULL_UP;
-  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_VERY_HIGH;
+  gpio_config.pull        = HAL_GPIO_PULL_DOWN;
+  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_LOW;
   gpio_config.alternate   = HAL_GPIO_AF_0;
-  HAL_GPIO_Init(HAL_GPIOA, HAL_GPIO_PIN_13, &gpio_config);
-
-  /**
-    [GPIO Pin] ------> [Signal Name]
-
-       PB3     ------>   DEBUG_JTDO
-    **/
-  gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
-  gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
-  gpio_config.pull        = HAL_GPIO_PULL_NO;
-  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_VERY_HIGH;
-  gpio_config.alternate   = HAL_GPIO_AF_0;
-  HAL_GPIO_Init(HAL_GPIOB, HAL_GPIO_PIN_3, &gpio_config);
+  HAL_GPIO_Init(HAL_GPIOA, HAL_GPIO_PIN_14, &gpio_config);
 
   /**
     [GPIO Pin] ------> [Signal Name]
@@ -78,14 +66,26 @@ system_status_t mx_cortex_debug_init(void)
   /**
     [GPIO Pin] ------> [Signal Name]
 
-       PA14    ------>   DEBUG_JTCK
+       PB3     ------>   DEBUG_JTDO
     **/
   gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
   gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
-  gpio_config.pull        = HAL_GPIO_PULL_DOWN;
-  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_LOW;
+  gpio_config.pull        = HAL_GPIO_PULL_NO;
+  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_VERY_HIGH;
   gpio_config.alternate   = HAL_GPIO_AF_0;
-  HAL_GPIO_Init(HAL_GPIOA, HAL_GPIO_PIN_14, &gpio_config);
+  HAL_GPIO_Init(HAL_GPIOB, HAL_GPIO_PIN_3, &gpio_config);
+
+  /**
+    [GPIO Pin] ------> [Signal Name]
+
+       PA13    ------>   DEBUG_JTMS
+    **/
+  gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
+  gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
+  gpio_config.pull        = HAL_GPIO_PULL_UP;
+  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_VERY_HIGH;
+  gpio_config.alternate   = HAL_GPIO_AF_0;
+  HAL_GPIO_Init(HAL_GPIOA, HAL_GPIO_PIN_13, &gpio_config);
 
   return SYSTEM_OK;
 }

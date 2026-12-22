@@ -126,18 +126,6 @@ hal_fdcan_handle_t *mx_fdcan1_init(void)
   /**
     [GPIO Pin] ------> [Signal Name]
 
-       PB5     ------>   FDCAN1_RX
-    **/
-  gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
-  gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
-  gpio_config.pull        = HAL_GPIO_PULL_NO;
-  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_LOW;
-  gpio_config.alternate   = HAL_GPIO_AF_9;
-  HAL_GPIO_Init(HAL_GPIOB, HAL_GPIO_PIN_5, &gpio_config);
-
-  /**
-    [GPIO Pin] ------> [Signal Name]
-
        PB6     ------>   FDCAN1_TX
     **/
   gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
@@ -146,6 +134,18 @@ hal_fdcan_handle_t *mx_fdcan1_init(void)
   gpio_config.speed       = HAL_GPIO_SPEED_FREQ_VERY_HIGH;
   gpio_config.alternate   = HAL_GPIO_AF_9;
   HAL_GPIO_Init(HAL_GPIOB, HAL_GPIO_PIN_6, &gpio_config);
+
+  /**
+    [GPIO Pin] ------> [Signal Name]
+
+       PB5     ------>   FDCAN1_RX
+    **/
+  gpio_config.mode        = HAL_GPIO_MODE_ALTERNATE;
+  gpio_config.output_type = HAL_GPIO_OUTPUT_PUSHPULL;
+  gpio_config.pull        = HAL_GPIO_PULL_NO;
+  gpio_config.speed       = HAL_GPIO_SPEED_FREQ_LOW;
+  gpio_config.alternate   = HAL_GPIO_AF_9;
+  HAL_GPIO_Init(HAL_GPIOB, HAL_GPIO_PIN_5, &gpio_config);
 
   /* Enable individual interrupts */
   if (HAL_FDCAN_EnableInterrupts(&hFDCAN1, HAL_FDCAN_IT_RX_FIFO_0_NEW_MSG

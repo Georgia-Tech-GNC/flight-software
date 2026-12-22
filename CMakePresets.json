@@ -6,22 +6,34 @@
             "hidden": true,
             "generator": "Ninja",
             "binaryDir": "${sourceDir}/build/${presetName}",
-            "cacheVariables": { }
+            "cacheVariables": {}
         },
         {
             "name": "default-nucleo-h723zg",
             "inherits": "default",
-            "toolchainFile": "${sourceDir}/targets/Nucleo-h723zg/cmake/gcc-arm-none-eabi.cmake",
             "cacheVariables": {
-                "TARGET_BOARD": "Nucleo-h723zg"
-            }
+                "BOARD": "mfc",
+                "TARGET": "Nucleo-h723zg"
+            },
+            "toolchainFile": "${sourceDir}/boards/mfc/targets/Nucleo-h723zg/cmake/gcc-arm-none-eabi.cmake"
         },
         {
             "name": "default-fc-h725ve",
             "inherits": "default",
-            "toolchainFile": "${sourceDir}/targets/fc-h725ve/cmake/gcc-arm-none-eabi.cmake",
             "cacheVariables": {
-                "TARGET_BOARD": "fc-h725ve"
+                "BOARD": "mfc",
+                "TARGET": "fc-h725ve"
+            },
+            "toolchainFile": "${sourceDir}/boards/mfc/targets/fc-h725ve/cmake/gcc-arm-none-eabi.cmake"
+        },
+        {
+            "name": "default-telemetry-c552ke",
+            "hidden": true,
+            "inherits": "default",
+            "toolchainFile": "${sourceDir}/boards/telemetry/targets/telemetry-c552ke/toolchain.cmake",
+            "cacheVariables": {
+                "BOARD": "telemetry",
+                "TARGET": "telemetry-c552ke"
             }
         },
         {
@@ -50,6 +62,13 @@
             "inherits": "default-fc-h725ve",
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "telemetry-c552-dev",
+            "inherits": "default-telemetry-c552ke",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "debug_GCC_STM32C552KET6"
             }
         },
         {
@@ -76,6 +95,10 @@
         {
             "name": "fc-h725-release",
             "configurePreset": "fc-h725-release"
+        },
+        {
+            "name": "telemetry-c552-dev",
+            "configurePreset": "telemetry-c552-dev"
         },
         {
             "name": "dev",

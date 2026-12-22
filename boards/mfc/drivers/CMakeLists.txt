@@ -16,10 +16,8 @@ set(DRIVER_INCLUDES
     mfc
 )
 
-target_sources(${CMAKE_PROJECT_NAME} PUBLIC ${DRIVER_SOURCES})
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${DRIVER_INCLUDES})
+target_sources(mfc PUBLIC ${DRIVER_SOURCES})
+target_include_directories(mfc PRIVATE ${DRIVER_INCLUDES})
 
-# Add all items in $CORE_SOURCES to the list of warning-enabled files
-list(TRANSFORM DRIVER_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/drivers/")
-list(APPEND STRICT_WARNINGS_WHITELIST ${DRIVER_SOURCES})
-set(STRICT_WARNINGS_WHITELIST "${STRICT_WARNINGS_WHITELIST}" PARENT_SCOPE)
+# Build our own code with strict warnings
+set_property(SOURCE ${DRIVER_SOURCES} TARGET_DIRECTORY mfc APPEND PROPERTY COMPILE_OPTIONS ${WARNING_FLAGS})

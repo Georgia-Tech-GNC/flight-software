@@ -2,7 +2,7 @@
 # Edit the template in scripts/codegen/templates/init.resc.jinja instead
 
 mach create "nucleo-h723zg"
-machine LoadPlatformDescription @targets/Nucleo-h723zg/platform.repl
+machine LoadPlatformDescription @boards/mfc/targets/Nucleo-h723zg/platform.repl
 cpu PerformanceInMips 16
 showAnalyzer sysbus.usart3
 sysbus.nvic Frequency 192000000

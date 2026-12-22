@@ -6,40 +6,37 @@ set(CMAKE_C_COMPILER_FORCED TRUE)
 set(CMAKE_CXX_COMPILER_FORCED TRUE)
 
 include(cmake/target.cmake)
-include(cmake/${TOOLCHAIN_FILE})
 
-project(telemetry)
 add_executable(telemetry)
-enable_language(C CXX ASM)
 include(cmake/files.cmake)
 include(cmake/flags.cmake)
 include(cmake/components.cmake)
 
 # Stubs to be able to add compiler flag overrides, e.g. -Os
-target_sources(${CMAKE_PROJECT_NAME} PRIVATE
+target_sources(telemetry PRIVATE
   # Add additional source files here
 )
 
-target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC
+target_include_directories(telemetry PUBLIC
   # Add additional include directories here
 )
 
-target_compile_definitions(${CMAKE_PROJECT_NAME} PUBLIC
+target_compile_definitions(telemetry PUBLIC
   # Add additional defined symbols here
 )
 
-target_compile_options(${CMAKE_PROJECT_NAME} PUBLIC
+target_compile_options(telemetry PUBLIC
   # Add additional compiler flags here
 )
 
-target_link_options(${CMAKE_PROJECT_NAME} PUBLIC
+target_link_options(telemetry PUBLIC
   # Add additional linker flags here
 )
 
-target_link_directories(${CMAKE_PROJECT_NAME} PUBLIC
+target_link_directories(telemetry PUBLIC
   # Add additional linker search directories here
 )
 
-target_link_libraries(${CMAKE_PROJECT_NAME} PUBLIC
+target_link_libraries(telemetry PUBLIC
   # Add additional linker libraries here
 )

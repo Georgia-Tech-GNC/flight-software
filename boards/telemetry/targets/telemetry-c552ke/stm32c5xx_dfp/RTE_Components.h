@@ -1,6 +1,10 @@
 #ifndef RTE_COMPONENTS_H_STMicroelectronics_stm32c5xx_dfp
 #define RTE_COMPONENTS_H_STMicroelectronics_stm32c5xx_dfp
 
+// Force-included into everything that links the device pack, including our strict-warning code
+// (e.g. it tests undefined macros under -Wundef), so treat it as a system header
+#pragma GCC system_header
+
 // origin-pack: STMicroelectronics::stm32c5xx_dfp@2.1.0
 // file-format: 1.0.0
 

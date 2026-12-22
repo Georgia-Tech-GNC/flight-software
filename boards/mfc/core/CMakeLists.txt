@@ -10,10 +10,8 @@ set(CORE_INCLUDES
     include/
 )
 
-target_sources(${CMAKE_PROJECT_NAME} PUBLIC ${CORE_SOURCES})
-target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CORE_INCLUDES})
+target_sources(mfc PUBLIC ${CORE_SOURCES})
+target_include_directories(mfc PRIVATE ${CORE_INCLUDES})
 
-# Add all items in $CORE_SOURCES to the list of warning-enabled files
-list(TRANSFORM CORE_SOURCES PREPEND "${CMAKE_SOURCE_DIR}/core/")
-list(APPEND STRICT_WARNINGS_WHITELIST ${CORE_SOURCES})
-set(STRICT_WARNINGS_WHITELIST "${STRICT_WARNINGS_WHITELIST}" PARENT_SCOPE)
+# Build our own code with strict warnings.
+set_property(SOURCE ${CORE_SOURCES} TARGET_DIRECTORY mfc APPEND PROPERTY COMPILE_OPTIONS ${WARNING_FLAGS})

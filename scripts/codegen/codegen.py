@@ -5,9 +5,11 @@ from jinja2 import Environment, FileSystemLoader
 import argparse
 import re
 import os
+import subprocess
 import yaml
 
 PROJECT_DIRECTORY = Path(__file__).resolve().parent.parent.parent
+PATCHES_DIRECTORY = PROJECT_DIRECTORY / "scripts" / "codegen" / "patches"
 ACCEPTED_IOC_VERSION = "6"
 
 def replace_cmake_toolchain_root(target_directory: Path):
@@ -36,48 +38,47 @@ def replace_cmake_toolchain_root(target_directory: Path):
         fixed_text = file_text.replace("{CMAKE_SOURCE_DIR}", "{CMAKE_CURRENT_LIST_DIR}/..")
         file.write_text(fixed_text)
 
-def remove_isr(filepath: Path, isr_name: str):
+def apply_patches(target_directory: Path, generator: str):
     """
-    Removes the function definition void isr_name(void) {...} from filepath
+    Applies every patch in scripts/codegen/patches/<generator>/ (in name order) to target_directory.
+    Patch paths are relative to the target directory (a/cmake/..., b/cmake/...).
+
+    Patches that are already applied are skipped, so this can be re-run on an already-fixed target.
+    For that to work, patches for the same generator must not change the same lines.
+
+    Files are converted to LF line endings first: CubeMX writes some CRLF lines, and the patches
+    (like the rest of the repository) use LF.
     """
-    with open(filepath, "r", encoding="utf-8") as f:
-        source = f.read()
 
-    # matches "void isr_name(void) {"
-    match = re.search(
-        rf"\bvoid\s+{re.escape(isr_name)}\s*\(\s*(?:void)?\s*\)\s*\{{",
-        source,
-    )
+    patches = sorted((PATCHES_DIRECTORY / generator).glob("*.patch"))
+    assert patches, f"No patches found in {PATCHES_DIRECTORY / generator}!"
 
-    if not match:
-        print(f"ISR {isr_name} not found, skipping.")
-        return
+    target_relative = target_directory.resolve().relative_to(PROJECT_DIRECTORY).as_posix()
+    git_apply = ["git", "apply", "-p1", f"--directory={target_relative}", "--whitespace=nowarn"]
 
-    depth = 1
-    i = match.end()
+    for patch in patches:
+        for patched_file in re.findall(r"^\+\+\+ b/(\S+)", patch.read_text(), re.MULTILINE):
+            file = target_directory / patched_file
+            if file.exists() and b"\r" in file.read_bytes():
+                # Also handles a last line with no line ending
+                file.write_bytes(file.read_bytes().replace(b"\r\n", b"\n").removesuffix(b"\r"))
 
-    while i < len(source) and depth:
-        if source[i] == "{":
-            depth += 1
-        elif source[i] == "}":
-            depth -= 1
-        i += 1
+        def git_apply_succeeds(*args):
+            return subprocess.run([*git_apply, *args, str(patch)], cwd=PROJECT_DIRECTORY,
+                                  capture_output=True).returncode == 0
 
-    if depth != 0:
-        raise ValueError(f"Could not find end of function {isr_name}")
+        if git_apply_succeeds("--reverse", "--check"):
+            print(f"Patch {patch.name} already applied, skipping")
+            continue
 
-    replacement = f"// {isr_name} removed by lib/scripts/fix_cubemx_autogen.py"
-
-    body = source[match.end():(i-1)]
-    non_comment_body = re.sub(rf"\/\/[\s\S]*?\r?\n|\/\*[\s\S]*?\*\/|\s", '', body)
-
-    if len(non_comment_body) > 0:
-        raise ValueError(f"Function {isr_name} contains non-comment text! Aborting. Non-comment text detected:\n{non_comment_body}")
-
-    source = source[:match.start()] + replacement + source[i:]
-
-    with open(filepath, "w", encoding="utf-8") as f:
-        f.write(source)
+        print(f"Applying patch {patch.name}...")
+        result = subprocess.run([*git_apply, str(patch)], cwd=PROJECT_DIRECTORY, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"Patch {patch} does not apply to {target_relative}:\n{result.stderr}\n"
+                f"If {generator} has changed its generated code, update the patch: regenerate the target, "
+                "make the same fix by hand, and save the difference as the new patch."
+            )
 
 def find_single_file_glob(directory: Path, glob: str):
     files = list(directory.glob(glob))
@@ -121,7 +122,9 @@ def autogen_platform(directory: Path):
     autogen_config = {
         "platform": platform,
         "ioc": ioc,
-        "target_dir": str(directory)
+        # Relative to the project root (not absolute), so generated files are the same on every
+        # machine and in CI, whichever way the target directory was passed in
+        "target_dir": directory.resolve().relative_to(PROJECT_DIRECTORY).as_posix()
     }
     
     templates_dir = Path("scripts") / "codegen" / "templates"
@@ -179,13 +182,17 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    replace_cmake_toolchain_root(args.target_directory)
-    stm32_it_file = find_single_file_glob(args.target_directory / "Core" / "Src", "stm32*_it.c")
-    print(f"Discovered STM32 interrupt file {stm32_it_file}")
-    for isr in ["PendSV_Handler", "SVC_Handler", "SysTick_Handler"]:
-        print(f"Removing ISR {isr}...")
-        remove_isr(stm32_it_file, isr) 
-
-    autogen_platform(args.target_directory)
+    # The project file's extension tells which generator made the target: .ioc for STM32CubeMX,
+    # .ioc2 for STM32CubeMX2 (glob("*.ioc") doesn't match .ioc2)
+    if list(args.target_directory.glob("*.ioc2")):
+        print(f"Discovered STM32CubeMX2 project in {args.target_directory}")
+        apply_patches(args.target_directory, "cubemx2")
+    elif list(args.target_directory.glob("*.ioc")):
+        print(f"Discovered STM32CubeMX project in {args.target_directory}")
+        replace_cmake_toolchain_root(args.target_directory)
+        apply_patches(args.target_directory, "cubemx")
+        autogen_platform(args.target_directory)
+    else:
+        raise FileNotFoundError(f"No .ioc or .ioc2 project file found in {args.target_directory}")
 
     print("Done")

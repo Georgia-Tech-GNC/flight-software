@@ -1,0 +1,103 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -6,40 +6,37 @@
+ set(CMAKE_CXX_COMPILER_FORCED TRUE)
+ 
+ include(cmake/target.cmake)
+-include(cmake/${TOOLCHAIN_FILE})
+ 
+-project(telemetry)
+ add_executable(telemetry)
+-enable_language(C CXX ASM)
+ include(cmake/files.cmake)
+ include(cmake/flags.cmake)
+ include(cmake/components.cmake)
+ 
+ # Stubs to be able to add compiler flag overrides, e.g. -Os
+-target_sources(${CMAKE_PROJECT_NAME} PRIVATE
++target_sources(telemetry PRIVATE
+   # Add additional source files here
+ )
+ 
+-target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC
++target_include_directories(telemetry PUBLIC
+   # Add additional include directories here
+ )
+ 
+-target_compile_definitions(${CMAKE_PROJECT_NAME} PUBLIC
++target_compile_definitions(telemetry PUBLIC
+   # Add additional defined symbols here
+ )
+ 
+-target_compile_options(${CMAKE_PROJECT_NAME} PUBLIC
++target_compile_options(telemetry PUBLIC
+   # Add additional compiler flags here
+ )
+ 
+-target_link_options(${CMAKE_PROJECT_NAME} PUBLIC
++target_link_options(telemetry PUBLIC
+   # Add additional linker flags here
+ )
+ 
+-target_link_directories(${CMAKE_PROJECT_NAME} PUBLIC
++target_link_directories(telemetry PUBLIC
+   # Add additional linker search directories here
+ )
+ 
+-target_link_libraries(${CMAKE_PROJECT_NAME} PUBLIC
++target_link_libraries(telemetry PUBLIC
+   # Add additional linker libraries here
+ )
+--- a/cmake/components.cmake
++++ b/cmake/components.cmake
+@@ -51,7 +51,7 @@
+   list(APPEND CMSIS_COMPONENTS_LIST "Cvendor:STMicroelectronics#Cclass:Utility#Cgroup:STM32CubeMX2 Config#Csub:syscalls#Cversion:1.0.0#generated:true")
+   list(APPEND CMSIS_COMPONENTS_LIST "Cvendor:STMicroelectronics#Cclass:Utility#Cgroup:syscalls#Cvariant:Standalone syscalls#Cversion:1.0.0")
+   list(APPEND CMSIS_COMPONENTS_LIST "Cvendor:STMicroelectronics#Cclass:Utility#Cgroup:sysmem#Cvariant:Standalone sysmem#Cversion:1.0.0")
+-  set(CMSIS_RTE_FOLDER "${CMAKE_SOURCE_DIR}/user_modifiable")
++  set(CMSIS_RTE_FOLDER "${CMAKE_CURRENT_SOURCE_DIR}/user_modifiable")
+ endif()
+ add_subdirectory(arch/cmsis)
+ add_subdirectory(stm32c5xx_dfp)
+@@ -59,4 +59,4 @@
+ add_subdirectory(utilities/syscalls)
+ add_subdirectory(generated/hal)
+ add_subdirectory(generated/utilities)
+-target_link_libraries(${CMAKE_PROJECT_NAME} generated_STMicroelectronics_stm32c5xx_hal_drivers_0_0_1 generated_STMicroelectronics_syscalls_2_0_0 STMicroelectronics_CMSIS_6_3_0 STMicroelectronics_stm32c5xx_dfp_2_1_0 STMicroelectronics_stm32c5xx_hal_drivers_2_1_0 STMicroelectronics_syscalls_2_0_0)
++target_link_libraries(telemetry generated_STMicroelectronics_stm32c5xx_hal_drivers_0_0_1 generated_STMicroelectronics_syscalls_2_0_0 STMicroelectronics_CMSIS_6_3_0 STMicroelectronics_stm32c5xx_dfp_2_1_0 STMicroelectronics_stm32c5xx_hal_drivers_2_1_0 STMicroelectronics_syscalls_2_0_0)
+--- a/cmake/files.cmake
++++ b/cmake/files.cmake
+@@ -1,4 +1,4 @@
+ # file-format: 1.0.0
+ if(CMAKE_BUILD_TYPE STREQUAL "debug_GCC_STM32C552KET6")
+-  target_sources(${CMAKE_PROJECT_NAME} PRIVATE main.c main.h)
++  target_sources(telemetry PRIVATE main.c main.h)
+ endif()
+--- a/cmake/flags.cmake
++++ b/cmake/flags.cmake
+@@ -1,14 +1,14 @@
+ # file-format: 1.0.0
+ if(CMAKE_BUILD_TYPE STREQUAL "debug_GCC_STM32C552KET6")
+-  set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES SUFFIX ".elf")
+-  target_compile_options(${CMAKE_PROJECT_NAME} PUBLIC ${CPU_FLAGS})
+-  target_compile_options(${CMAKE_PROJECT_NAME} PUBLIC "SHELL:-g3 -O0 -fdata-sections -ffunction-sections -std=gnu11 -Wall -fstack-usage --specs=nano.specs --specs=nosys.specs -Werror=implicit-function-declaration ${CC_SECURE}")
+-  target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC . arch/cmsis/CMSIS/Core/Include generated/hal stm32c5xx_dfp/Include stm32c5xx_drivers/hal stm32c5xx_drivers/ll stm32c5xx_drivers/timebases user_modifiable/_debug_GCC_STM32C552KET6)
+-  target_compile_definitions(${CMAKE_PROJECT_NAME} PUBLIC STM32C552xx _RTE_)
+-  target_link_options(${CMAKE_PROJECT_NAME} PUBLIC -Wl,-Map=${CMAKE_PROJECT_NAME}.map -Wl,--gc-sections -Wl,--start-group -lc -lm -Wl,--end-group -static --specs=nano.specs --specs=nosys.specs ${CC_SECURE})
+-  target_link_options(${CMAKE_PROJECT_NAME} PUBLIC ${CPU_FLAGS})
++  set_target_properties(telemetry PROPERTIES SUFFIX ".elf")
++  target_compile_options(telemetry PUBLIC ${CPU_FLAGS})
++  target_compile_options(telemetry PUBLIC "SHELL:-g3 -O0 -fdata-sections -ffunction-sections -std=gnu11 -Wall -fstack-usage --specs=nano.specs --specs=nosys.specs -Werror=implicit-function-declaration ${CC_SECURE}")
++  target_include_directories(telemetry PUBLIC . arch/cmsis/CMSIS/Core/Include generated/hal stm32c5xx_dfp/Include stm32c5xx_drivers/hal stm32c5xx_drivers/ll stm32c5xx_drivers/timebases user_modifiable/_debug_GCC_STM32C552KET6)
++  target_compile_definitions(telemetry PUBLIC STM32C552xx _RTE_)
++  target_link_options(telemetry PUBLIC -Wl,-Map=telemetry.map -Wl,--gc-sections -Wl,--start-group -lc -lm -Wl,--end-group -static --specs=nano.specs --specs=nosys.specs ${CC_SECURE})
++  target_link_options(telemetry PUBLIC ${CPU_FLAGS})
+ endif()
+ 
+ # Clean .map and .elf file
+-set_property(DIRECTORY APPEND PROPERTY ADDITIONAL_CLEAN_FILES "${CMAKE_SOURCE_DIR}/build/${CMAKE_BUILD_TYPE}/${CMAKE_PROJECT_NAME}.map")
+-set_property(DIRECTORY APPEND PROPERTY ADDITIONAL_CLEAN_FILES "${CMAKE_SOURCE_DIR}/build/${CMAKE_BUILD_TYPE}/${CMAKE_PROJECT_NAME}.elf")
+\ No newline at end of file
++set_property(DIRECTORY APPEND PROPERTY ADDITIONAL_CLEAN_FILES "${CMAKE_BINARY_DIR}/telemetry.map")
++set_property(DIRECTORY APPEND PROPERTY ADDITIONAL_CLEAN_FILES "${CMAKE_CURRENT_BINARY_DIR}/telemetry.elf")
+\ No newline at end of file

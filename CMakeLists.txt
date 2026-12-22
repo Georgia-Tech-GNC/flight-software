@@ -14,25 +14,18 @@ message("Build type: " ${CMAKE_BUILD_TYPE})
 set(CMAKE_EXPORT_COMPILE_COMMANDS TRUE)
 
 project(flight-software)
-add_executable(${CMAKE_PROJECT_NAME} "")
-set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE C)
 
+# Strict warnings for our own code
 set(WARNING_FLAGS "-Wall" "-Wextra" "-Wpedantic" "-Wshadow" "-fanalyzer")
 list(APPEND WARNING_FLAGS "-Wconversion" "-Wcast-align" "-Wcast-qual" "-Wdouble-promotion" "-Wsign-conversion")
 list(APPEND WARNING_FLAGS "-Wformat=2" "-Wundef" "-Wstrict-prototypes" "-Wmissing-prototypes" "-Wpointer-arith")
 
-set(STRICT_WARNINGS_WHITELIST) # List of source files where all warnings should be applied
 
 enable_language(C ASM)
 
 ########################################## Build Submodules ##########################################
-add_subdirectory(targets)
-add_subdirectory(core)
-add_subdirectory(drivers)
+add_subdirectory(boards)
 add_subdirectory(lib)
-add_subdirectory(tests)
-
-set_source_files_properties(${STRICT_WARNINGS_WHITELIST} PROPERTIES COMPILE_OPTIONS "${WARNING_FLAGS}")
 
 ############################################# Build Docs #############################################
 find_package(Doxygen)
@@ -56,7 +49,7 @@ if(Doxygen_FOUND)
  
     doxygen_add_docs(
         generate_docs
-        ${PROJECT_SOURCE_DIR}/core 
+        ${PROJECT_SOURCE_DIR}/boards/${BOARD}/core 
         ALL
         COMMENT "Generating API documentation with Doxygen"
     )

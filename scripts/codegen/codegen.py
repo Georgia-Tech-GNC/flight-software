@@ -4,12 +4,12 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 import argparse
 import re
-import os
 import subprocess
 import yaml
 
 PROJECT_DIRECTORY = Path(__file__).resolve().parent.parent.parent
 PATCHES_DIRECTORY = PROJECT_DIRECTORY / "scripts" / "codegen" / "patches"
+TEMPLATES_DIRECTORY = PROJECT_DIRECTORY / "scripts" / "codegen" / "templates"
 ACCEPTED_IOC_VERSION = "6"
 
 def replace_cmake_toolchain_root(target_directory: Path):
@@ -110,63 +110,31 @@ def parse_ioc(source: str):
 
     return config
 
-def autogen_platform(directory: Path):
+def autogen_platform(directory: Path, outputs: dict[str, str], ioc: dict | None = None):
+    """
+    Renders templates from scripts/codegen/templates/<board>/, where <board> is the target's folder in boards/.
+    outputs maps each template's name (without .jinja) to its destination folder, relative to the target directory.
+    """
+
     platform_yaml_file = find_single_file_glob(directory, "platform.yaml")
     with open(platform_yaml_file, "r", encoding="utf-8") as f:
         platform = yaml.safe_load(f)
-    
-    ioc_file = find_single_file_glob(directory, "*.ioc")
-    with open(ioc_file, "r", encoding="utf-8") as f:
-        ioc = parse_ioc(f.read())
 
-    autogen_config = {
+    # Relative to the project root (not absolute), so generated files are the same on every
+    # machine and in CI, whichever way the target directory was passed in
+    target_dir = directory.resolve().relative_to(PROJECT_DIRECTORY)
+    board = target_dir.relative_to("boards").parts[0]
+
+    env = Environment(loader=FileSystemLoader(TEMPLATES_DIRECTORY / board))
+    env.globals.update({
         "platform": platform,
         "ioc": ioc,
-        # Relative to the project root (not absolute), so generated files are the same on every
-        # machine and in CI, whichever way the target directory was passed in
-        "target_dir": directory.resolve().relative_to(PROJECT_DIRECTORY).as_posix()
-    }
-    
-    templates_dir = Path("scripts") / "codegen" / "templates"
+        "target_dir": target_dir.as_posix(),
+    })
 
-    to_render = [
-        {
-            "template": templates_dir / "port.h.jinja",
-            "dest": directory / "Core" / "Inc" / "port.h",
-        },
-        {
-            "template": templates_dir / "port.c.jinja",
-            "dest": directory / "Core" / "Src" / "port.c",
-        },
-        {
-            "template": templates_dir / "isr.c.jinja",
-            "dest": directory / "Core" / "Src" / "isr.c",
-        },
-        {
-            "template": templates_dir / "isr.h.jinja",
-            "dest": directory / "Core" / "Inc" / "isr.h",
-        },
-        {
-            "template": templates_dir / "init.resc.jinja",
-            "dest": directory / "init.resc",
-        },
-        {
-            "template": templates_dir / "platform.repl.jinja",
-            "dest": directory / "platform.repl",
-        },
-    ]
-
-    env = Environment(loader=FileSystemLoader([
-        os.getcwd(),
-        templates_dir.resolve(),
-    ]))
-    
-    env.globals.update(autogen_config)
-
-    for item in to_render:
-        template = env.get_template(str(item["template"]))
-        rendered = template.render()
-        with open(item["dest"], "w", encoding="utf-8") as f:
+    for name, dest in outputs.items():
+        rendered = env.get_template(f"{name}.jinja").render()
+        with open(directory / dest / name, "w", encoding="utf-8") as f:
             f.write(rendered)
 
 if __name__ == "__main__":
@@ -187,11 +155,24 @@ if __name__ == "__main__":
     if list(args.target_directory.glob("*.ioc2")):
         print(f"Discovered STM32CubeMX2 project in {args.target_directory}")
         apply_patches(args.target_directory, "cubemx2")
+        autogen_platform(args.target_directory, {
+            "port.h": ".",
+            "init.resc": ".",
+            "platform.repl": ".",
+        })
     elif list(args.target_directory.glob("*.ioc")):
         print(f"Discovered STM32CubeMX project in {args.target_directory}")
         replace_cmake_toolchain_root(args.target_directory)
         apply_patches(args.target_directory, "cubemx")
-        autogen_platform(args.target_directory)
+        ioc_file = find_single_file_glob(args.target_directory, "*.ioc")
+        autogen_platform(args.target_directory, {
+            "port.h": "Core/Inc",
+            "port.c": "Core/Src",
+            "isr.c": "Core/Src",
+            "isr.h": "Core/Inc",
+            "init.resc": ".",
+            "platform.repl": ".",
+        }, parse_ioc(ioc_file.read_text(encoding="utf-8")))
     else:
         raise FileNotFoundError(f"No .ioc or .ioc2 project file found in {args.target_directory}")
 

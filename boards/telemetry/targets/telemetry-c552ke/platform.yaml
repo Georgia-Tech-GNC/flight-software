@@ -1,0 +1,31 @@
+name: telemetry-c552ke
+base_renode_platform: platforms/cpus/stm32c5.repl
+
+uart:
+  - hal_uart_id: mx_usart1_uart_gethandle()
+    renode_uart_id: usart1
+    devices:
+      debug: {}
+spi:
+  - hal_spi_id: mx_spi1_gethandle()
+    renode_spi_id: spi1
+    devices:
+      lr2021:
+        nss:
+          gpio_port: A
+          gpio_pin: 4
+        nrst:
+          gpio_port: A
+          gpio_pin: 3
+        busy:
+          gpio_port: A
+          gpio_pin: 1
+        dio5:
+          gpio_port: A
+          gpio_pin: 2
+can:
+  hal_can_id: mx_fdcan1_gethandle()
+  renode_can_id: fdcan1
+status_led:
+  gpio_port: A
+  gpio_pin: 0

@@ -24,6 +24,7 @@ list(APPEND WARNING_FLAGS "-Wformat=2" "-Wundef" "-Wstrict-prototypes" "-Wmissin
 enable_language(C ASM)
 
 ########################################## Build Submodules ##########################################
+add_subdirectory(scripts/codegen)
 add_subdirectory(boards)
 add_subdirectory(lib)
 

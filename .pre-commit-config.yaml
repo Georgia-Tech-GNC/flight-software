@@ -11,3 +11,8 @@ repos:
         entry: .github/scripts/run_pre_commit.sh fc-h725-dev
         language: system
         pass_filenames: false
+      - id: verify-autogen (telemetry-c552-dev)
+        name: Run and Verify Autogen (verify-autogen (telemetry-c552-dev))
+        entry: .github/scripts/run_pre_commit.sh telemetry-c552-dev
+        language: system
+        pass_filenames: false

@@ -1,7 +1,7 @@
 {
   "disclaimer": "Do not modify this file as it is used by STM32CubeMX2 to determine what and how to update your project with new configuration",
   "version": "1.0.0",
-  "timestamp": "2026-12-22T00:52:08.112Z",
+  "timestamp": "2026-12-22T20:00:33.975Z",
   "files": [
     {
       "fileGroup": "project_file",
@@ -207,7 +207,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "c860728323961cd3311a13f4d3642ee85977ce840f2f3cff4a731b4f8ca1efd3"
+        "digest": "b15f4f124bc4eaff14a3bd96a4987f7dcfb8df68aa51d1795c07bca4f5782f36"
       },
       "file": "generated/hal/mx_cortex_debug.c"
     },
@@ -263,7 +263,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "2b8a1e2a01e09d8c3dadebf19d10c58b4548f9e20cc5ffd57f0cccba8103bb8c"
+        "digest": "fd08d6a3a00848927073c90c5e50c73f9bf15baebc65f6cfe5a3e7fea6bcc8fe"
       },
       "file": "generated/hal/mx_fdcan1.c"
     },
@@ -279,7 +279,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "1d2270f876b2ef3efb653faa6026888faf635c5c2b50c1f4b7ec661c3115c402"
+        "digest": "0a68935035bf73420716b0466c53d967602d8e0892ab4a8614dc090439d612bf"
       },
       "file": "generated/hal/mx_gpio_default.c"
     },
@@ -351,7 +351,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "51be325e632a412f5deea31b71477d55e9fa81c30db021164736c303b0439166"
+        "digest": "ea3f330e5a62387ee119aca415f0769d11c4b3e6da2e38f32b765c19a2f84526"
       },
       "file": "generated/hal/mx_spi1.c"
     },
@@ -391,7 +391,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "ad948c2756b8aea45622a218c34aa7e80e53d96a206ec2e2257945b15d2f54b9"
+        "digest": "0e0217d215ac8af66eb47185d0094b9813aac9a5d98bbfb95293df1dc44d96a9"
       },
       "file": "generated/hal/mx_usart1.c"
     },

@@ -68,5 +68,9 @@ bool init(void) {
         return false;
     }
 
+    if (HAL_FDCAN_Start(&telemetry_can) != HAL_OK) {
+        return false;
+    }
+
     return true;
 }

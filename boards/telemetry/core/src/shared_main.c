@@ -3,21 +3,30 @@
  */
 
 #include <stdbool.h>
+#include <string.h>
 
 #include "port.h"
 #include "shared_main.h"
+
+static void sendDebugMsg(char *str)
+{
+    HAL_UART_Transmit(debug_uart, str, strlen(str), HAL_MAX_DELAY);
+}
 
 /**
  * The main methods of all targets are expected to call this method once they are fully initialized
  */
 [[noreturn]] void shared_main(void) {
-    HAL_UART_Transmit(debug_uart, "Initializing...\r\n", 17, HAL_MAX_DELAY);
+    sendDebugMsg("Initializing Telemetry Board.\r\n");
 
     if (HAL_FDCAN_Start(mfc_can) == HAL_OK) {
-        HAL_UART_Transmit(debug_uart, "Done initializing.\r\n", 20, HAL_MAX_DELAY);
+        sendDebugMsg("Telemetry board initialized.\r\n");
     } else {
-        HAL_UART_Transmit(debug_uart, "Failed to initialize.\r\n", 23, HAL_MAX_DELAY);
+        sendDebugMsg("Telemetry board failed to initialize.\r\n");
     }
 
-    while (true) __asm__ volatile (""); // No return
+    while (1)
+    {
+
+    };
 }

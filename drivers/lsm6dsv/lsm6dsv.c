@@ -102,7 +102,7 @@ static uint32_t le_u32(const uint8_t *bytes) {
 /*bus access*/
 static uint16_t bus_address(const lsm6dsv_t *dev) {
     UNUSED(dev);
-    return i2c_addr;
+    return i2c_addr << 1U;
 }
 
 bool lsm6dsv_read_regs(const lsm6dsv_t *dev, uint8_t reg, uint8_t *data, size_t len) {

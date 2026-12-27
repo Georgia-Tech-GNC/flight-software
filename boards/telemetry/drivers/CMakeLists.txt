@@ -1,9 +1,11 @@
 # When adding new source files to drivers, make sure to add those files to this list
 set(DRIVER_SOURCES
+  LR2021/LR2021.c
 )
 
 # When adding new include's directories to drivers, make sure to add those files to this list
 set(DRIVER_INCLUDES
+  LR2021/
 )
 
 target_sources(telemetry PUBLIC ${DRIVER_SOURCES})

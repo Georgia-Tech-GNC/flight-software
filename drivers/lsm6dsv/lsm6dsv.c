@@ -81,6 +81,8 @@
 
 #define DEC_TS_BATCH_1 (1U << 6)
 
+static uint8_t i2c_addr;
+
 static void delay_ms(uint32_t ms) {
     if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
         vTaskDelay(pdMS_TO_TICKS(ms));
@@ -100,7 +102,7 @@ static uint32_t le_u32(const uint8_t *bytes) {
 /*bus access*/
 static uint16_t bus_address(const lsm6dsv_t *dev) {
     UNUSED(dev);
-    return (uint16_t) ((uint16_t) lsm6dsv_i2c_addr << 1U);
+    return i2c_addr;
 }
 
 bool lsm6dsv_read_regs(const lsm6dsv_t *dev, uint8_t reg, uint8_t *data, size_t len) {
@@ -222,7 +224,8 @@ static bool apply_config(lsm6dsv_t *dev) {
     return ok && (!config->batch_raw || start_raw_batching(dev));
 }
 
-bool lsm6dsv_init(lsm6dsv_t *dev, const lsm6dsv_config_t *config) {
+bool lsm6dsv_init(lsm6dsv_t *dev, const lsm6dsv_config_t *config, uint8_t addr) {
+    i2c_addr = addr;
     if (!config_is_valid(config)) {
         return false;
     }

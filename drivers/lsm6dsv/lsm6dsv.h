@@ -104,7 +104,7 @@ typedef struct {
 } lsm6dsv_self_test_t;
 
 /*Resets and configures the sensor*/
-bool lsm6dsv_init(lsm6dsv_t *dev, const lsm6dsv_config_t *config);
+bool lsm6dsv_init(lsm6dsv_t *dev, const lsm6dsv_config_t *config, uint8_t addr);
 
 /*reads the latest accelerometer, gyroscope, temperature outputs*/
 bool lsm6dsv_read_imu(const lsm6dsv_t *dev, lsm6dsv_imu_data_t *out);

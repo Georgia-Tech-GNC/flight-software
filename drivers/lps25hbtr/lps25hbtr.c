@@ -40,6 +40,8 @@
 
 #define LPS25HB_REGISTER_PRESS_OFFSET_VALUE ((int16_t)(-23.5 * 16) - 80)
 
+static uint8_t i2c_addr;
+
 static void uart_send_message(const char* str) {
     const uint16_t length = (uint16_t)strlen(str);
     const uint16_t size = sizeof(char) * length;
@@ -56,7 +58,7 @@ bool lps25hbtr_read_register(LPS25HBTR_Register reg, uint8_t* data, uint16_t siz
     WITH_I2C(lps25hbtr,
         status = HAL_I2C_Mem_Read(
             i2c, 
-            (uint16_t)(lps25hbtr_i2c_addr << 1),
+            (uint16_t)(i2c_addr << 1),
             0x80 | (uint16_t)reg, 
             I2C_MEMADD_SIZE_8BIT, 
             rx, 
@@ -78,7 +80,7 @@ bool lps25hbtr_write_register(LPS25HBTR_Register reg, uint8_t* data, uint16_t si
     WITH_I2C(lps25hbtr,
         status = HAL_I2C_Mem_Write(
             i2c, 
-            (uint16_t)(lps25hbtr_i2c_addr << 1),
+            (uint16_t)(i2c_addr << 1),
             0x80 | (uint16_t)reg, 
             I2C_MEMADD_SIZE_8BIT, 
             data, 
@@ -91,7 +93,8 @@ bool lps25hbtr_write_register(LPS25HBTR_Register reg, uint8_t* data, uint16_t si
 }
 
 
-bool lps25hbtr_initialize(lps25hbtr_data_t* lps25hbtr) {
+bool lps25hbtr_initialize(lps25hbtr_data_t* lps25hbtr, uint8_t addr) {
+    i2c_addr = addr;
     lps25hbtr->reference_pressure = BARO_P_0;
     lps25hbtr->reference_temperature = BARO_T_M_0;
 

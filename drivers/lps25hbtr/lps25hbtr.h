@@ -27,7 +27,7 @@ typedef struct {
  * @param lps25hbtr initialize the lps25hb device.
  * @return true of successful.
  */
-bool lps25hbtr_initialize(lps25hbtr_data_t* lps25hbtr);
+bool lps25hbtr_initialize(lps25hbtr_data_t* lps25hbtr, uint8_t addr);
 
 /**
  * Sets the reference level to the current altitude. 

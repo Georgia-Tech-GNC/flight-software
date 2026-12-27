@@ -29,6 +29,8 @@ static void init_failed(const char *reason) {
 }
 
 static void init(void) {
+    vTaskDelay(pdMS_TO_TICKS(100));
+    
     rgb_led.htim = &rgb_led_tim;
     rgb_led.ch_r = rgb_led_red_tim_channel;
     rgb_led.ch_g = rgb_led_green_tim_channel;
@@ -59,17 +61,30 @@ static void init(void) {
     ) || !servo_enable(&servo_yaw)) { init_failed("Yaw servo initialization failed.\r\n"); }
     servo_set_zero(&servo_yaw, 1450);
     
-    if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) { init_failed("Buzzer initialization failed.\r\n"); }
+    if (!cpt9091a_init(&buzzer_dac, &buzzer_tim)) {
+         init_failed("Buzzer initialization failed.\r\n"); }
  
-    if (!lps25hbtr_initialize(&lps25hbtr_data)) { init_failed("Barometer initialization failed.\r\n"); }
+    if (!lps25hbtr_initialize(&lps25hbtr_data, lps25hbtr_i2c_addr)) {
+        WITH_UART(debug, HAL_UART_Transmit(uart, (uint8_t *) "Barometer init failed with primary i2c addr... trying secondary.\r\n", 66, HAL_MAX_DELAY););
+        if (!lps25hbtr_initialize(&lps25hbtr_data, lps25hbtr_i2c_addr + 1)) {
+            init_failed("Barometer initialization failed.\r\n");
+        }
+    }
 
-    if (!lsm6dsv_init(&lsm6dsv, &lsm6dsv_config)) { init_failed("LSM6 initialization failed.\r\n"); }
-
+    if (!lsm6dsv_init(&lsm6dsv, &lsm6dsv_config, lsm6dsv_i2c_addr)) {
+        WITH_UART(debug, HAL_UART_Transmit(uart, (uint8_t *) "IMU init failed with primary i2c addr... trying secondary.\r\n", 60, HAL_MAX_DELAY););
+        if (!lsm6dsv_init(&lsm6dsv, &lsm6dsv_config, lsm6dsv_i2c_addr + 1)) {
+            init_failed("LSM6 initialization failed.\r\n");
+        }
+    }
+    /*
     if (!adis_init(&hspi1,adis16500_spi_cs_pin, adis16500_spi_cs_port, adis_rcv_buffer_handle)) {
         char error_msg[256];
         npf_snprintf(error_msg, 256, "ADIS initialization failed with error code: %x\r\n", ADIS_ERROR_CODE); 
         init_failed(error_msg); 
     }
+    */
+
     const char *can_err = telemetry_can_init();
     if (can_err != NULL) { init_failed(can_err); }
 

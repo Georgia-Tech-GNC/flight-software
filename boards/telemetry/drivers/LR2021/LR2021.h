@@ -1,3 +1,4 @@
 #pragma once
+#include "port.h"
 
-void initRadio();
+hal_status_t initRadio();

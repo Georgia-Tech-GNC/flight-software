@@ -1,7 +1,7 @@
 {
   "disclaimer": "Do not modify this file as it is used by STM32CubeMX2 to determine what and how to update your project with new configuration",
   "version": "1.0.0",
-  "timestamp": "2026-12-22T20:00:33.975Z",
+  "timestamp": "2026-12-29T22:59:11.127Z",
   "files": [
     {
       "fileGroup": "project_file",
@@ -47,7 +47,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "0e8368392351282202f8451c4019162b31dfa1a314defbc5350a0c9a5ab997e4"
+        "digest": "d89984a9a2b0a6e9d3d95a23d0b75b58dfe4247e69e91fe642567676dba315d3"
       },
       "file": "cmake/components.cmake"
     },
@@ -191,7 +191,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "9ef6fea09ff9ef5e17b4ba3be60e63273a5a75bdc9b493a37363a208fcfec878"
+        "digest": "4ce37c8cbc3de5bf52773b7491a930000dd8c24e5badfe45ff791fda295e727f"
       },
       "file": "generated/hal/STM32_HAL_Driver_codegen.cmake"
     },
@@ -199,7 +199,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "30afac8aa9066253708ac2da574a31614ebfc1cabd16e59da757453e9f56f036"
+        "digest": "ec0ca4731463e7d8f7f1ab3502b6833e2454309b9507ca83708bc6ba08bf0252"
       },
       "file": "generated/hal/STM32_HAL_Driver_codegen.gpdsc"
     },
@@ -279,7 +279,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "0a68935035bf73420716b0466c53d967602d8e0892ab4a8614dc090439d612bf"
+        "digest": "294d2d7480348ff68c43b76e5c58fa7d7f077deba7eadbbeb88ee03b318d4cee"
       },
       "file": "generated/hal/mx_gpio_default.c"
     },
@@ -287,7 +287,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "7ed41365628ca9bb817da513a97c16fe56a67bbe3a47333397e0c07691291a8d"
+        "digest": "6fc885d61927760e5eee1d73ec943708988e64a27bd492f13d9901b85d1a6e54"
       },
       "file": "generated/hal/mx_gpio_default.h"
     },
@@ -295,7 +295,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "27b0b46a59b323422656fc87c743647729d5b91fa1c7ae3438870e2aec1b7b1e"
+        "digest": "fda29a44c58f96e86af4b9383194e193b46a9d37724f6f1a5f0a56ec2e62043e"
       },
       "file": "generated/hal/mx_hal_def.h"
     },
@@ -423,7 +423,7 @@
       "fileGroup": "generated",
       "checksum": {
         "algo": "sha256",
-        "digest": "ef8d4c4fcb3bc1ab0b57981ebf8133bf1f1664d30224c86d261ebc782405cb75"
+        "digest": "bfb55f5697407a694c1fe6ff878a24314498b4e73310b9fdbb3746135fb12ead"
       },
       "file": "generated/hal/stm32c5xx_hal_conf.h"
     },

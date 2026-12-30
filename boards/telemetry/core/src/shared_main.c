@@ -11,6 +11,18 @@
 
 #define UART_TIMEOUT_MS 100
 
+volatile bool rxDoneIsrTriggered = false;
+
+void HAL_EXTI_TriggerCallback(hal_exti_handle_t *hexti, hal_exti_trigger_t trigger)
+{
+    (void) trigger; // Suppress unused argument warning
+
+    if (hexti == mx_gpio_default_exti2_gethandle())
+    {
+        rxDoneIsrTriggered = true;
+    }
+}
+
 static void sendDebugMsg(char *str)
 {
     if (debug_uart == NULL || str == NULL)
@@ -21,9 +33,6 @@ static void sendDebugMsg(char *str)
     HAL_UART_Transmit(debug_uart, str, strlen(str), UART_TIMEOUT_MS);
 }
 
-/**
- * The main methods of all targets are expected to call this method once they are fully initialized
- */
 [[noreturn]] void shared_main(void) {
     sendDebugMsg("Initializing Telemetry Board.\r\n");
     sendDebugMsg("Initializing LR2021.\r\n");
@@ -32,6 +41,19 @@ static void sendDebugMsg(char *str)
 
     while (1)
     {
-        __asm__ volatile ("nop");
+        if (rxDoneIsrTriggered)
+        {
+            rxDoneIsrTriggered = false;
+            hal_status_t clearRes = clearIrqRadio();
+
+            if (clearRes != HAL_OK)
+            {
+                sendDebugMsg("Error while clearing IRQ bits on LR2021. Trying again.\r\n");
+                rxDoneIsrTriggered = true;
+                continue;
+            }
+
+            // Fetch and handle received message
+        }
     };
 }

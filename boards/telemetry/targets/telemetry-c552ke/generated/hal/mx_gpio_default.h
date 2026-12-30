@@ -52,6 +52,17 @@ system_status_t mx_gpio_default_init(void);
   */
 system_status_t mx_gpio_default_deinit(void);
 
+/**
+  * @brief  Get the EXTI2 object.
+  * @retval Pointer on the EXTI2 Handle
+  */
+hal_exti_handle_t *mx_gpio_default_exti2_gethandle(void);
+
+/******************************************************************************/
+/*                            EXTI Line2 interrupt                            */
+/******************************************************************************/
+void EXTI2_IRQHandler(void);
+
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */

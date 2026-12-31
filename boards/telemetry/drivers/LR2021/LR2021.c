@@ -5,10 +5,13 @@
  * All functions here are blocking and that should be kept in mind when calling them in shared_main.c
  *
  * TODO - Add timeout to while loops to prevent infinite loops
+ * TODO - Add error checking to command return values
  */
 
 #define SPI_TIMEOUT_MS 100
 #define RADIO_FREQUENCY_HZ (uint32_t) 915000000
+#define RADIO_FLRC_PAYLOAD_LENGTH_BYTES 17
+#define RADIO_FLRC_SYNCWORD 0x1ACFFC1D
 
 static void waitUntilReadyRadio(void)
 {
@@ -127,7 +130,109 @@ hal_status_t initRadio(void)
     return ret;
   }
 
-  // Configure FLRC modulation
+  // Set packet type to FLRC
+  uint8_t packetTypeArgs[] = {0x02, 0x07, 0x05};
+  uint8_t packetTypeRx[3];
+
+  ret = writeCommandToRadio(packetTypeArgs, packetTypeRx, 3);
+
+  if (ret != HAL_OK)
+  {
+    return ret;
+  }
+
+  /*
+   * Set FLRC modulation parameters:
+   * - 1.3 Mbps raw bit rate, 1.2 MHz Bandwidth (FLRC_BR_1_300_BW_1_2),
+   * - 3/4 FEC coding rate resulting in 975 kbps effective bit rate,
+   * - Gaussian filter enabled with 0.5 filtering effort (pulse_shape = 0x05)
+   */
+
+  uint8_t flrcModulationArgs[] = {0x02, 0x48, 0x02, (uint8_t)((0x01 << 4) | 0x05)};
+  uint8_t flrcModulationRx[4];
+
+  ret = writeCommandToRadio(flrcModulationArgs, flrcModulationRx, 4);
+
+  if (ret != HAL_OK)
+  {
+    return ret;
+  }
+
+  /*
+   * Set FLRC packet parameters:
+   * - 16 bit AGC preamble (agc_pbl_len = 0x03)
+   * - 4 byte syncword length (sync_len = 0x02)
+   * - Use syncword 1 for Tx operations (sync_tx = 0x01)
+   * - Modem looks for the first specified syncword to detect packet synchronization (sync_match = 0x01)
+   * - Fixed payload length (pkt_format = 0x01)
+   * - 16 bit CRC length (Crc = 0x01)
+   * - RADIO_FLRC_PAYLOAD_LENGTH_BYTES byte payload (pld_len = RADIO_FLRC_PAYLOAD_LENGTH_BYTES)
+   */
+
+  uint8_t flrcPacketArgs[] = {
+    0x02,
+    0x49,
+    (uint8_t)((0x03 << 2) | 0x02),
+    (uint8_t)((0x01 << 6) | (0x01 << 3) | (0x01 << 2) | 0x01),
+    (uint8_t)((RADIO_FLRC_PAYLOAD_LENGTH_BYTES >> 8) & 0xFF),
+    (uint8_t)(RADIO_FLRC_PAYLOAD_LENGTH_BYTES & 0xFF)
+  };
+  uint8_t flrcPacketRx[6];
+
+  ret = writeCommandToRadio(flrcPacketArgs, flrcPacketRx, 6);
+
+  if (ret != HAL_OK)
+  {
+    return ret;
+  }
+
+  /*
+   * Configure FLRC syncword:
+   * - 1 correlator used (sw_num = 0x01)
+   * - Syncword is RADIO_FLRC_SYNCWORD (Syncword = RADIO_FLRC_SYNCWORD)
+   */
+
+  uint8_t flrcSyncwordArgs[] = {
+    0x02,
+    0x4C,
+    0x01,
+    (uint8_t)((RADIO_FLRC_SYNCWORD >> 24) & 0xFF),
+    (uint8_t)((RADIO_FLRC_SYNCWORD >> 16) & 0xFF),
+    (uint8_t)((RADIO_FLRC_SYNCWORD >> 8) & 0xFF),
+    (uint8_t)(RADIO_FLRC_SYNCWORD & 0xFF)
+  };
+  uint8_t flrcSyncwordRx[7];
+
+  ret = writeCommandToRadio(flrcSyncwordArgs, flrcSyncwordRx, 7);
+
+  if (ret != HAL_OK)
+  {
+    return ret;
+  }
+
+  // Set rxpath to LF path (rx_path = 0x00)
+  uint8_t rxPathArgs[] = {0x02, 0x01, 0x00};
+  uint8_t rxPathRx[3];
+
+  ret = writeCommandToRadio(rxPathArgs, rxPathRx, 3);
+
+  if (ret != HAL_OK)
+  {
+    return ret;
+  }
+
+  // Configure tx parameters -> 22 dBm output power (tx_power = 0x2C), 16 us PA ramp time (ramp_time = 0x03)
+  uint8_t txParametersArgs[] = {0x02, 0x03, 0x2C, 0x03};
+  uint8_t txParametersRx[4];
+
+  ret = writeCommandToRadio(txParametersArgs, txParametersRx, 4);
+  
+  if (ret != HAL_OK)
+  {
+    return ret;
+  }
+
+  // Run calibration
 
   return HAL_OK;
 }

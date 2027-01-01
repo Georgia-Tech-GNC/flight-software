@@ -37,7 +37,13 @@ static void sendDebugMsg(char *str)
     sendDebugMsg("Initializing Telemetry Board.\r\n");
     sendDebugMsg("Initializing LR2021.\r\n");
 
-    initRadio();
+    hal_status_t initRadioRes = initRadio();
+
+    while (initRadioRes != HAL_OK)
+    {
+        sendDebugMsg("Failed to initialize LR2021. Trying again.\r\n");
+        initRadioRes = initRadio();
+    }
 
     while (1)
     {
@@ -55,5 +61,5 @@ static void sendDebugMsg(char *str)
 
             // Fetch and handle received message
         }
-    };
+    }
 }

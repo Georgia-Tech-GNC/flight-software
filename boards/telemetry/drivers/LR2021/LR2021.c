@@ -232,7 +232,26 @@ hal_status_t initRadio(void)
     return ret;
   }
 
-  // Run calibration
+  // Run calibration and calibfe
+  uint8_t calibrateArgs[] = {0x01, 0x22, 0x6F};
+  uint8_t calibrateRx[3];
+
+  ret = writeCommandToRadio(calibrateArgs, calibrateRx, 3);
+
+  if (ret != HAL_OK)
+  {
+    return ret;
+  }
+
+  uint8_t calibFeArgs[] = {0x01, 0x23};
+  uint8_t calibFeRx[2];
+
+  ret = writeCommandToRadio(calibFeArgs, calibFeRx, 2);
+
+  if (ret != HAL_OK)
+  {
+    return ret;
+  }
 
   return HAL_OK;
 }
